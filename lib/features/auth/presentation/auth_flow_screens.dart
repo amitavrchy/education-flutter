@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/config/env.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -42,7 +43,7 @@ abstract final class AuthFlowStrings {
   static const matchError = Tr('পাসওয়ার্ড মেলেনি', 'Passwords do not match');
   static const termsError = Tr('শর্তাবলিতে সম্মতি দিন', 'Please accept the terms');
   static const otpTitle = Tr('যাচাই কোড দিন', 'Enter the verification code');
-  static const otpHint = Tr('{id}-এ ৬ অঙ্কের কোড পাঠানো হয়েছে (ডেমো কোড: 123456)', 'A 6-digit code was sent to {id} (demo code: 123456)');
+  static Tr get otpHint => Env.useMockApi ? const Tr('{id}-এ ৬ অঙ্কের কোড পাঠানো হয়েছে (ডেমো কোড: 123456)', 'A 6-digit code was sent to {id} (demo code: 123456)') : const Tr('{id}-এ ৬ অঙ্কের কোড পাঠানো হয়েছে', 'A 6-digit code was sent to {id}');
   static const verify = Tr('যাচাই করুন', 'Verify');
   static const wrongOtp = Tr('কোড সঠিক নয়', 'Incorrect code');
   static const resend = Tr('আবার পাঠাও', 'Resend');
@@ -77,7 +78,7 @@ abstract final class AuthFlowStrings {
 }
 
 /// What is being verified with the OTP.
-enum OtpPurpose { register, reset }
+enum OtpPurpose { register, reset, login }
 
 class PendingAuth {
   const PendingAuth({required this.purpose, required this.identifier, this.name = '', this.password = '', this.role = UserRole.student, this.challengeId});
@@ -338,6 +339,12 @@ class _VerifyOtpScreenState extends ConsumerState<VerifyOtpScreen> {
     try {
       if (p.purpose == OtpPurpose.reset) {
         if (mounted) context.go(AppRoutes.resetPassword);
+        return;
+      }
+      if (p.purpose == OtpPurpose.login) {
+        // Two-step sign-in: the router moves on once the session exists.
+        await ref.read(authControllerProvider.notifier).verifyLoginOtp(challengeId: p.challengeId!, code: _code.text.trim());
+        ref.read(pendingAuthProvider.notifier).set(null);
         return;
       }
       await ref.read(authControllerProvider.notifier).completeRegistration(challengeId: p.challengeId, code: _code.text.trim(), name: p.name, identifier: p.identifier, password: p.password, role: p.role);

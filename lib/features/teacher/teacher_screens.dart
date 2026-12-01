@@ -1,4 +1,5 @@
 import 'package:fl_chart/fl_chart.dart';
+import '../../core/config/env.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -75,7 +76,7 @@ abstract final class TStr {
   static const evalSub = Tr('AI আনুমানিক নম্বর যাচাই করে শিক্ষক নম্বর ও চূড়ান্ত নম্বর দিন — তিনটি আলাদা থাকে।', 'Check the AI estimate, then give teacher marks and final marks — all three stay distinct.');
   static const all = Tr('সব', 'All');
   static const pages = Tr('পৃষ্ঠা', 'pages');
-  static const scriptPages = Tr('উত্তরপত্র: {n} পৃষ্ঠা (ডেমো ছবি)', 'Answer script: {n} pages (demo images)');
+  static Tr get scriptPages => Env.useMockApi ? const Tr('উত্তরপত্র: {n} পৃষ্ঠা (ডেমো ছবি)', 'Answer script: {n} pages (demo images)') : const Tr('উত্তরপত্র: {n} পৃষ্ঠা', 'Answer script: {n} pages');
   static const teacherMarks = Tr('শিক্ষকের নম্বর', 'Teacher marks');
   static const useRubric = Tr('রুব্রিক', 'Rubric');
   static const publishOfficial = Tr('চূড়ান্ত অফিসিয়াল নম্বর হিসেবে প্রকাশ', 'Publish as final official marks');

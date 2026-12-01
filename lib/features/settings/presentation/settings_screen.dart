@@ -133,8 +133,8 @@ class SettingsScreen extends ConsumerWidget {
               onChanged: (v) => controller.update((s) => s.copyWith(hideCompetitive: v)),
             ),
           ),
-          SectionHeader(title: context.tr(SettingsStrings.demoTools)),
-          Card(
+          if (Env.useMockApi) SectionHeader(title: context.tr(SettingsStrings.demoTools)),
+          if (Env.useMockApi) Card(
             child: Column(
               children: [
                 Padding(

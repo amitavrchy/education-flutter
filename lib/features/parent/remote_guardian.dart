@@ -154,6 +154,12 @@ class RemoteGuardian {
   Future<List<Map<String, dynamic>>> links() async =>
       [for (final l in (await _api.get('/guardian/links', parse: _list)).data) if (l['status'] != 'revoked') l];
 
+  /// Emails a child's report (as the guardian sees it) to the guardian's own address.
+  Future<String> emailReport(String studentId, String title, List<String> lines) async {
+    final res = await _api.post('/guardian/report-email', body: {'studentId': studentId, 'title': title, 'lines': lines}, parse: (d) => d);
+    return ((res.data as Map?)?['sentTo'] as String?) ?? '';
+  }
+
   Future<List<Map<String, dynamic>>> children() async => (await _api.get('/guardian/children', parse: _list)).data;
 
   /// A child's records in [collection]; empty when the link may not see them.

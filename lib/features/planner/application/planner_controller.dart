@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/notifications/study_reminders.dart';
 import '../../../core/l10n/tr.dart';
 import '../../../core/mock/json_collection.dart';
 import '../../../core/storage/local_store.dart';
@@ -18,6 +20,7 @@ import '../../../core/network/network_providers.dart';
 import '../../../core/network/owner_sync.dart';
 import '../../progress/data/remote_progress.dart';
 import '../data/remote_tasks.dart';
+import '../../ai_tools/remote_ai_tools.dart';
 
 /// Deterministic study-plan generator ("AI plan" simulation). Pure, unit-tested.
 ///
@@ -212,6 +215,36 @@ class PlannerController extends Notifier<PlannerState> {
     return [...seeded, ...generatePlan(subjects: subjects, masteryOf: progress.chapterMastery, prefs: prefs, from: now, days: 7)];
   }
 
+  /// API mode: the AI plans the days from the student's mastery (weak chapters first); null in
+  /// the mock or when the AI is unavailable (the local planner takes over).
+  Future<List<StudyTask>?> _aiPlan(int days) async {
+    final ai = ref.read(remoteAiToolsProvider);
+    if (ai == null) return null;
+    final subjects = _mySubjects();
+    final mastery = ref.read(learningProgressProvider);
+    final weak = [
+      for (final s in subjects)
+        for (final c in s.chapters)
+          if (mastery.chapterMastery(c) < 0.5) c.id,
+    ];
+    try {
+      final raw = await ai.plan(
+        subjectIds: [for (final s in subjects) s.id],
+        weakChapterIds: weak,
+        start: DateTime.now(),
+        days: days,
+        dailyMinutes: state.prefs.dailyMinutes,
+        startMinute: state.prefs.studyTime.startMinute,
+        examDate: state.prefs.examDate,
+        goal: 'Target GPA ${state.prefs.targetGpa}',
+      );
+      final tasks = [for (final j in raw) TaskMapper.fromApi(j)];
+      return tasks.isEmpty ? null : tasks;
+    } on Object {
+      return null;
+    }
+  }
+
   List<Subject> _mySubjects() {
     final profile = ref.read(studentProfileProvider);
     return ref.read(curriculumRepositoryProvider).cachedSubjects.where((s) => s.level == profile.level && s.availableFor(profile.group)).toList();
@@ -230,7 +263,7 @@ class PlannerController extends Notifier<PlannerState> {
     for (final t in stale) {
       await _tasks.remove(t.id);
     }
-    final fresh = generatePlan(subjects: _mySubjects(), masteryOf: ref.read(learningProgressProvider).chapterMastery, prefs: state.prefs, from: DateTime.now(), days: days);
+    final fresh = await _aiPlan(days) ?? generatePlan(subjects: _mySubjects(), masteryOf: ref.read(learningProgressProvider).chapterMastery, prefs: state.prefs, from: DateTime.now(), days: days);
     state = PlannerState(tasks: [...state.tasks.where((t) => !stale.contains(t)), ...fresh], prefs: state.prefs);
     await _tasks.upsertAll(fresh);
     return fresh.length;
@@ -286,8 +319,17 @@ class PlannerController extends Notifier<PlannerState> {
     return moved.length;
   }
 
+  /// Phone notification every day shortly before the study time (or none when reminders are off).
+  Future<void> _syncPhoneReminder(PlannerPrefs prefs) async {
+    final r = StudyReminders.instance;
+    if (!prefs.reminders) return r.cancelDaily();
+    if (!await r.requestPermission()) return;
+    await r.scheduleDaily(startMinute: prefs.studyTime.startMinute, title: 'পড়ার সময় হয়েছে 📚', body: 'আজকের পরিকল্পনা দেখে শুরু করো — ছোট ছোট ধাপে এগোলেই লক্ষ্য পূরণ হবে।');
+  }
+
   Future<void> setPrefs(PlannerPrefs prefs) async {
     state = PlannerState(tasks: state.tasks, prefs: prefs);
+    unawaited(_syncPhoneReminder(prefs));
     await _store.put('prefs', _prefsId, prefs.toJson());
     if (_settingsKey case final key?) {
       try {
@@ -337,6 +379,8 @@ class PlannerController extends Notifier<PlannerState> {
       route: '/planner',
       audience: 'student',
     ));
+    // Also on the phone's notification shade.
+    unawaited(StudyReminders.instance.showNow('আজকের পড়ার রিমাইন্ডার', '$hh:$mm — ${first.title.bn} (${today.length}টি কাজ)'));
     return true;
   }
 }

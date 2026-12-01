@@ -22,6 +22,7 @@ import '../planner/application/planner_controller.dart';
 import '../progress/application/learning_progress_controller.dart';
 import '../progress/domain/learning_progress.dart';
 import 'insights_engine.dart';
+import 'social_live.dart';
 
 abstract final class InsightStrings {
   static const analytics = Tr('অ্যাডাপটিভ লার্নিং', 'Adaptive learning');
@@ -603,15 +604,20 @@ class _AchievementsScreenState extends ConsumerState<AchievementsScreen> {
           for (final m in g.missions) _MissionRow(m: m),
           SectionHeader(title: context.tr(InsightStrings.milestones)),
           for (final m in g.milestones) _MissionRow(m: m),
-          if (!hide) ...[
+          // API mode: real classmates (challenges and the weekly leaderboard from the server).
+          if (!hide && ref.watch(remoteSocialProvider) != null) ...[
+            const LiveChallenges(),
+            const LiveLeaderboard(),
+          ],
+          if (!hide && ref.watch(remoteSocialProvider) == null) ...[
             SectionHeader(title: context.tr(InsightStrings.friends), actionLabel: context.tr(InsightStrings.newChallenge), onAction: () => _newChallenge(context)),
             if (g.friendChallenges.isEmpty) Text('—', style: text.bodySmall),
             for (final c in g.friendChallenges) _ChallengeCard(c: c, g: g),
           ],
-          SectionHeader(title: context.tr(InsightStrings.leaderboard)),
+          if (hide || ref.watch(remoteSocialProvider) == null) SectionHeader(title: context.tr(InsightStrings.leaderboard)),
           if (hide)
             Text(context.tr(InsightStrings.leaderboardHidden), style: text.bodySmall)
-          else
+          else if (ref.watch(remoteSocialProvider) == null)
             for (final (i, (name, xp)) in [
               ('তানিয়া (ডেমো)', g.xp + 340),
               (context.tr(InsightStrings.you), g.xp),

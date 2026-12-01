@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'remote_account.dart';
 
 import '../../core/config/env.dart';
 import '../../core/l10n/tr.dart';
@@ -274,7 +275,13 @@ class AccountController extends Notifier<AccountState> {
 
   Future<void> cancelDeletion() => _save(state.copyWith(deletionRequestedAt: () => null));
 
+  /// API mode also sends it to the support team (they are notified); the device keeps a copy.
   Future<SupportTicket> submitTicket(String topic, String message) => _sim.run(() async {
+    final remote = ref.read(remoteAccountProvider);
+    if (remote != null) {
+      final text = message.trim().isEmpty ? topic : message.trim();
+      await remote.openTicket(topic, text.length > 80 ? '${text.substring(0, 80)}…' : text, text);
+    }
     final t = SupportTicket('T-${DateTime.now().millisecondsSinceEpoch % 100000}', topic, message.trim(), DateTime.now());
     await _save(state.copyWith(tickets: [t, ...state.tickets]));
     return t;

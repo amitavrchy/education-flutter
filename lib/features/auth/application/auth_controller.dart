@@ -65,6 +65,11 @@ class AuthController extends Notifier<AuthState> {
     await _start(await _repository.login(identifier: identifier.trim(), password: password));
   }
 
+  /// Two-step sign-in: verifies the code sent after the password.
+  Future<void> verifyLoginOtp({required String challengeId, required String code}) async {
+    await _start(await _repository.verifyLoginOtp(challengeId: challengeId, code: code.trim()));
+  }
+
   Future<void> _start(AuthSession session) async {
     await _storage.saveSession(accessToken: session.accessToken, refreshToken: session.refreshToken, userJson: jsonEncode(session.user.toJson()));
     state = Authenticated(session.user);

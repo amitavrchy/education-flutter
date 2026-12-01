@@ -1,4 +1,5 @@
 import '../../core/l10n/tr.dart';
+import '../../core/config/env.dart';
 
 abstract final class ExamStrings {
   static const center = Tr('পরীক্ষা কেন্দ্র', 'Exam centre');
@@ -38,11 +39,14 @@ abstract final class ExamStrings {
 
   // Taking
   static const instructions = Tr('নির্দেশনা', 'Instructions');
-  static const instructionLines = [
-    Tr('সময় শেষ হলে পরীক্ষা নিজে থেকেই জমা হয়ে যাবে।', 'The exam submits itself when time runs out.'),
-    Tr('প্রতিটি উত্তর সাথে সাথে সংরক্ষিত হয় — অ্যাপ বন্ধ হলেও পরে আবার শুরু করা যাবে।', 'Every answer is saved instantly — you can resume if the app closes.'),
-    Tr('অনিশ্চিত প্রশ্ন “রিভিউ” চিহ্নিত করে পরে ফিরে এসো।', 'Mark unsure questions for review and come back later.'),
-    Tr('লিখিত উত্তরের নম্বর AI-এর আনুমানিক মূল্যায়ন (সিমুলেটেড) — চূড়ান্ত নয়।', 'Marks for written answers are a simulated AI estimate — not final.'),
+  static List<Tr> get instructionLines => [
+    const Tr('সময় শেষ হলে পরীক্ষা নিজে থেকেই জমা হয়ে যাবে।', 'The exam submits itself when time runs out.'),
+    const Tr('প্রতিটি উত্তর সাথে সাথে সংরক্ষিত হয় — অ্যাপ বন্ধ হলেও পরে আবার শুরু করা যাবে।', 'Every answer is saved instantly — you can resume if the app closes.'),
+    const Tr('অনিশ্চিত প্রশ্ন “রিভিউ” চিহ্নিত করে পরে ফিরে এসো।', 'Mark unsure questions for review and come back later.'),
+    if (Env.useMockApi)
+      const Tr('লিখিত উত্তরের নম্বর AI-এর আনুমানিক মূল্যায়ন (সিমুলেটেড) — চূড়ান্ত নয়।', 'Marks for written answers are a simulated AI estimate — not final.')
+    else
+      const Tr('লিখিত উত্তরে AI পরীক্ষক মডেল উত্তরের সাথে মিলিয়ে নম্বর দেয় — শিক্ষক চাইলে বদলাতে পারেন।', 'The AI examiner marks written answers against the model answer — a teacher may revise them.'),
   ];
   static const begin = Tr('শুরু করো', 'Begin');
   static const timeLeft = Tr('বাকি সময়', 'Time left');
@@ -75,14 +79,14 @@ abstract final class ExamStrings {
   static const correct = Tr('সঠিক', 'Correct');
   static const incorrect = Tr('ভুল', 'Incorrect');
   static const unanswered = Tr('উত্তর দেওয়া হয়নি', 'Unanswered');
-  static const estimated = Tr('আনুমানিক (AI)', 'Estimated (AI)');
+  static Tr get estimated => Env.useMockApi ? const Tr('আনুমানিক (AI)', 'Estimated (AI)') : const Tr('AI নম্বর', 'AI-marked');
   static const timeSpent = Tr('সময় লেগেছে', 'Time spent');
   static const accuracy = Tr('নির্ভুলতা', 'Accuracy');
   static const grade = Tr('গ্রেড', 'Grade');
-  static const estimateNote = Tr(
+  static Tr get estimateNote => Env.useMockApi ? const Tr(
     'লিখিত উত্তরের নম্বর AI-এর আনুমানিক মূল্যায়ন (সিমুলেটেড, চূড়ান্ত নয়)। শিক্ষকের মূল্যায়নই চূড়ান্ত।',
     'Written-answer marks are a simulated AI estimate (not authoritative). Your teacher’s marks are final.',
-  );
+  ) : const Tr('লিখিত উত্তরে AI পরীক্ষক মডেল উত্তরের সাথে মিলিয়ে নম্বর দিয়েছে — শিক্ষক চাইলে বদলাতে পারেন।', 'The AI examiner marked written answers against the model answer — your teacher may revise them.');
   static const byTopic = Tr('টপিকভিত্তিক বিশ্লেষণ', 'Topic-wise analysis');
   static const byDifficulty = Tr('কাঠিন্যভিত্তিক বিশ্লেষণ', 'Difficulty analysis');
   static const questionWise = Tr('প্রশ্নভিত্তিক বিশ্লেষণ', 'Question-wise analysis');

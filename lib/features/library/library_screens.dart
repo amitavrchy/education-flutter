@@ -22,6 +22,7 @@ import '../account/account_controller.dart';
 import '../profile/application/student_profile_controller.dart';
 import 'library_controller.dart';
 import 'reader_tools.dart';
+import 'server_books.dart';
 
 /// Edition a sample book follows. A few older-edition books show the version warning (LIB-27).
 String bookEdition(Book b) => b.subject.id.contains('ict') || b.subject.id.contains('bgs') ? 'nctb-2013' : 'nctb-2025';
@@ -31,6 +32,12 @@ int bookYear(Book b) => b.level == EducationLevel.ssc ? 2026 : 2025;
 
 /// Content permission: older editions are read-online only (LIB-25).
 bool downloadAllowed(Book b) => bookEdition(b) == 'nctb-2025';
+
+/// Title shown for a book: the uploaded textbook's own title when the server has it.
+Tr bookTitle(Book b, ServerBookInfo? info) => info != null && info.real ? info.title : b.title;
+
+/// Page count: the uploaded textbook's when the server has it.
+int bookPages(Book b, ServerBookInfo? info) => info?.pageCount ?? b.pageCount;
 
 /// Browse and filter the sample textbooks (LIB-01..07).
 class LibraryScreen extends ConsumerStatefulWidget {
@@ -122,6 +129,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   @override
   Widget build(BuildContext context) {
     final reading = ref.watch(libraryProvider);
+    final server = ref.watch(serverCatalogProvider).value ?? const <String, ServerBookInfo>{};
     final q = _q.trim().toLowerCase();
     final books = [
       for (final b in sampleBooks)
@@ -149,7 +157,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   margin: const EdgeInsets.only(bottom: AppSpacing.sm),
                   child: ListTile(
                     leading: IconTile(icon: b.icon, color: b.color),
-                    title: Text(context.tr(b.title)),
+                    title: Text(context.tr(bookTitle(b, server[b.id]))),
                     subtitle: Text('${context.tr(LibraryStrings.page.fill({'n': r.lastPage!}))} · ${relativeTime(r.updatedAt!, context.lang)}'),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => context.push(AppRoutes.bookReader(b.id, page: r.lastPage)),
@@ -176,8 +184,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               child: ListTile(
                 key: Key('library.book.${b.id}'),
                 leading: IconTile(icon: b.icon, color: b.color),
-                title: Text(context.tr(b.title)),
-                subtitle: Text('${b.level.code} · ${context.n(bookYear(b))} · ${context.tr(LibraryStrings.pages.fill({'n': b.pageCount}))}${bookEdition(b) != 'nctb-2025' ? ' · ${context.tr(LibraryStrings.oldEdition)}' : ''}'),
+                title: Text(context.tr(bookTitle(b, server[b.id]))),
+                subtitle: Text(
+                  server[b.id]?.real ?? false
+                      ? '${b.level.code} · ${server[b.id]!.publisher.split(' (').first} · ${context.tr(LibraryStrings.pages.fill({'n': server[b.id]!.pageCount}))}'
+                      : '${b.level.code} · ${context.n(bookYear(b))} · ${context.tr(LibraryStrings.pages.fill({'n': bookPages(b, server[b.id])}))}${bookEdition(b) != 'nctb-2025' ? ' · ${context.tr(LibraryStrings.oldEdition)}' : ''}',
+                ),
                 trailing: (reading[b.id]?.downloaded ?? false) ? Tooltip(message: context.tr(LibraryStrings.downloadedNote), child: const Icon(Icons.offline_pin_outlined)) : const Icon(Icons.chevron_right),
                 onTap: () => context.push(AppRoutes.book(b.id)),
               ),
@@ -203,7 +215,15 @@ class BookScreen extends ConsumerWidget {
     final lib = ref.read(libraryProvider.notifier);
     final myVersion = ref.watch(studentProfileProvider.select((p) => p.curriculumVersionId));
     final plan = ref.watch(accountProvider.select((a) => a.plan));
-    final allowed = downloadAllowed(book);
+    // API mode: wait for the server's record so the sample outline never flashes first.
+    final catalog = ref.watch(serverCatalogProvider);
+    if (ref.watch(serverBooksProvider) != null && catalog.isLoading && !catalog.hasValue) {
+      return AppPageScaffold(title: context.tr(book.subject.name), body: const Center(child: CircularProgressIndicator()));
+    }
+    final info = catalog.value?[bookId];
+    final allowed = info?.downloadAllowed ?? downloadAllowed(book);
+    final download = ref.watch(bookDownloadProvider)[bookId];
+    int? firstPage(String chapterId) => info == null ? book.firstPageOf(chapterId) : info.chapters.where((c) => c.chapterId == chapterId).firstOrNull?.start;
     return AppPageScaffold(
       title: context.tr(book.subject.name),
       body: Column(
@@ -222,9 +242,10 @@ class BookScreen extends ConsumerWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(context.tr(book.title), style: text.titleMedium),
+                      Text(context.tr(bookTitle(book, info)), style: text.titleMedium),
                       const SizedBox(height: AppSpacing.xs),
-                      Text('${book.level.code} · ${context.tr(LibraryStrings.pages.fill({'n': book.pageCount}))}', style: text.bodySmall),
+                      Text('${book.level.code} · ${context.tr(LibraryStrings.pages.fill({'n': bookPages(book, info)}))}', style: text.bodySmall),
+                      if (info != null && info.real) Text('${info.publisher} · ${info.edition}', style: text.bodySmall, maxLines: 2, overflow: TextOverflow.ellipsis),
                       if (r.downloaded) Padding(padding: const EdgeInsets.only(top: AppSpacing.xs), child: Pill(context.tr(LibraryStrings.downloadedNote), tone: Tone.success, icon: Icons.download_done)),
                     ],
                   ),
@@ -232,7 +253,7 @@ class BookScreen extends ConsumerWidget {
               ],
             ),
           ),
-          if (bookEdition(book) != myVersion) ...[
+          if (info == null && bookEdition(book) != myVersion) ...[
             const SizedBox(height: AppSpacing.sm),
             InfoBanner(key: const Key('book.versionWarning'), message: context.tr(LibraryStrings.versionWarning), tone: Tone.warning, icon: Icons.history_toggle_off),
           ],
@@ -254,16 +275,21 @@ class BookScreen extends ConsumerWidget {
               ),
               OutlinedButton.icon(
                 key: const Key('book.download'),
-                onPressed: !allowed && !r.downloaded
+                onPressed: (!allowed && !r.downloaded) || download != null
                     ? null
                     : () async {
                         final offline = ref.read(appSettingsProvider).simulateOffline;
                         if (!r.downloaded && offline) return context.showSnack(LibraryStrings.offlineNotDownloaded);
                         if (!r.downloaded && plan == PlanCode.free && lib.downloadedCount >= freeDownloadLimit) return context.showSnack(LibraryStrings.downloadLimit);
-                        await lib.setDownloaded(bookId, !r.downloaded);
+                        if (info == null) return lib.setDownloaded(bookId, !r.downloaded);
+                        // API mode: really store (or delete) every page on the device.
+                        final ok = await ref.read(bookDownloadProvider.notifier).toggle(info, download: !r.downloaded);
+                        if (!ok && context.mounted) context.showSnack(LibraryStrings.downloadFailed);
                       },
-                icon: Icon(r.downloaded ? Icons.delete_outline : (allowed ? Icons.download_outlined : Icons.block)),
-                label: Text(context.tr(r.downloaded ? LibraryStrings.removeDownload : (allowed ? LibraryStrings.download : LibraryStrings.readOnline))),
+                icon: download != null
+                    ? SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2, value: download))
+                    : Icon(r.downloaded ? Icons.delete_outline : (allowed ? Icons.download_outlined : Icons.block)),
+                label: Text(download != null ? '${context.n((download * 100).round())}%' : context.tr(r.downloaded ? LibraryStrings.removeDownload : (allowed ? LibraryStrings.download : LibraryStrings.readOnline))),
               ),
             ],
           ),
@@ -277,12 +303,13 @@ class BookScreen extends ConsumerWidget {
           ),
           SectionHeader(title: context.tr(LibraryStrings.contents)),
           for (final c in book.chapters)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text('${context.tr(LibraryStrings.chapter.fill({'n': c.number}))}: ${context.tr(c.title)}'),
-              trailing: Text(context.n(book.firstPageOf(c.id) ?? 0), style: text.labelMedium),
-              onTap: () => context.push(AppRoutes.bookReader(bookId, page: book.firstPageOf(c.id))),
-            ),
+            if (info == null || firstPage(c.id) != null)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('${context.tr(LibraryStrings.chapter.fill({'n': c.number}))}: ${context.tr(c.title)}'),
+                trailing: Text(context.n(firstPage(c.id) ?? 0), style: text.labelMedium),
+                onTap: () => context.push(AppRoutes.bookReader(bookId, page: firstPage(c.id))),
+              ),
           if (r.bookmarks.isNotEmpty) ...[
             SectionHeader(title: context.tr(LibraryStrings.bookmarks)),
             Wrap(
@@ -325,27 +352,67 @@ class BookScreen extends ConsumerWidget {
               ),
           ],
           const SizedBox(height: AppSpacing.md),
-          InfoBanner(message: context.tr(LibraryStrings.sample)),
+          if (info == null || !info.real) InfoBanner(message: context.tr(info == null ? LibraryStrings.sample : LibraryStrings.outlineOnly)),
         ],
       ),
     );
   }
 }
 
-/// Page-by-page reader with page jump, text size and bookmarks.
-class BookReaderScreen extends ConsumerStatefulWidget {
+/// Page-by-page reader with page jump, text size and bookmarks. In API mode the pages are the
+/// uploaded textbook's (loaded per page, or from the device after a download).
+class BookReaderScreen extends ConsumerWidget {
   const BookReaderScreen({super.key, required this.bookId, this.page});
 
   final String bookId;
   final int? page;
 
   @override
-  ConsumerState<BookReaderScreen> createState() => _BookReaderScreenState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final book = bookById(bookId)!;
+    if (ref.watch(serverBooksProvider) == null) return _Reader(book: book, pages: book.pages, page: page);
+    final catalog = ref.watch(serverCatalogProvider);
+    return catalog.when(
+      loading: () => Scaffold(appBar: AppBar(title: Text(context.tr(book.subject.name))), body: const Center(child: CircularProgressIndicator())),
+      error: (_, _) => _Reader(book: book, pages: book.pages, page: page),
+      data: (books) {
+        final info = books[bookId];
+        if (info == null || info.pageCount == 0) return _Reader(book: book, pages: book.pages, page: page);
+        // Skeleton pages (number + chapter); each page's text loads when shown.
+        final pages = [
+          for (var n = 1; n <= info.pageCount; n++)
+            BookPage(page: n, chapterId: info.chapterOf(n)?.chapterId ?? '', chapterTitle: info.chapterOf(n)?.title ?? info.title, heading: const Tr.same(''), body: const Tr.same('')),
+        ];
+        return _Reader(book: book, pages: pages, page: page, info: info);
+      },
+    );
+  }
 }
 
-class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
-  late final Book _book = bookById(widget.bookId)!;
-  late final PageController _pages = PageController(initialPage: widget.page == null ? 0 : _book.indexOfPage(widget.page!));
+class _Reader extends ConsumerStatefulWidget {
+  const _Reader({required this.book, required this.pages, this.page, this.info});
+
+  final Book book;
+  final List<BookPage> pages;
+  final int? page;
+  final ServerBookInfo? info;
+
+  String get bookId => book.id;
+
+  @override
+  ConsumerState<_Reader> createState() => _BookReaderScreenState();
+}
+
+class _BookReaderScreenState extends ConsumerState<_Reader> {
+  Book get _book => widget.book;
+  List<BookPage> get _list => widget.pages;
+  int get _total => _list.isEmpty ? 0 : _list.last.page;
+  int _indexOf(int number) {
+    final i = _list.indexWhere((p) => p.page >= number);
+    return i < 0 ? _list.length - 1 : i;
+  }
+
+  late final PageController _pages = PageController(initialPage: widget.page == null ? 0 : _indexOf(widget.page!));
   late int _index = _pages.initialPage;
   double _scale = 1;
 
@@ -361,7 +428,7 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
     super.dispose();
   }
 
-  void _remember() => ref.read(libraryProvider.notifier).openedPage(widget.bookId, _book.pages[_index].page);
+  void _remember() => ref.read(libraryProvider.notifier).openedPage(widget.bookId, _list[_index].page);
 
   Future<void> _jump() async {
     final ctrl = TextEditingController();
@@ -374,14 +441,15 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
       ),
     );
     ctrl.dispose();
-    if (n != null) _pages.jumpToPage(_book.indexOfPage(n));
+    if (n != null) _pages.jumpToPage(_indexOf(n));
   }
 
   @override
   Widget build(BuildContext context) {
     final r = ref.watch(libraryProvider)[widget.bookId] ?? BookReading(bookId: widget.bookId);
     final offline = ref.watch(appSettingsProvider.select((s) => s.simulateOffline));
-    final page = _book.pages[_index];
+    // API mode: the current page's text (for the AI prompt and the highlight/explain sheet).
+    final page = widget.info == null ? _list[_index] : (ref.watch(serverPageProvider((widget.bookId, _list[_index].page))).value ?? _list[_index]);
     final marked = r.bookmarks.contains(page.page);
     return Scaffold(
       appBar: AppBar(
@@ -439,64 +507,86 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
                 Expanded(
                   child: PageView.builder(
                     controller: _pages,
-                    itemCount: _book.pages.length,
+                    itemCount: _list.length,
                     onPageChanged: (i) {
                       setState(() => _index = i);
                       _remember();
                     },
                     itemBuilder: (context, i) {
-                      final p = _book.pages[i];
-                      final text = Theme.of(context).textTheme;
-                      return MediaQuery(
-                        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(MediaQuery.textScalerOf(context).scale(1) * _scale)),
-                        child: ListView(
-                          padding: AppSpacing.screen,
-                          children: [
-                            Text(context.tr(p.chapterTitle), style: text.labelMedium?.copyWith(color: Theme.of(context).colorScheme.primary)),
-                            const SizedBox(height: AppSpacing.xs),
-                            Text(context.tr(p.heading), style: text.titleLarge),
-                            const SizedBox(height: AppSpacing.md),
-                            RichContent(withHighlights(context.tr(p.body), r.highlightsOn(p.page)), selectable: true),
-                            if (r.notes[p.page] case final note?) ...[
-                              const SizedBox(height: AppSpacing.lg),
-                              Card(
-                                key: const Key('reader.noteCard'),
-                                color: Colors.amber.withValues(alpha: 0.15),
-                                margin: EdgeInsets.zero,
-                                child: ListTile(leading: const Icon(Icons.edit_note), title: Text(note), subtitle: Text(context.tr(LibraryStrings.pageNote))),
-                              ),
-                            ],
-                          ],
-                        ),
-                      );
+                      if (widget.info != null) {
+                        final async = ref.watch(serverPageProvider((widget.bookId, _list[i].page)));
+                        return async.when(
+                          loading: () => const Center(child: CircularProgressIndicator()),
+                          error: (e, _) => ErrorView(onRetry: () => ref.invalidate(serverPageProvider((widget.bookId, _list[i].page)))),
+                          data: (p) => _pageView(context, p, r),
+                        );
+                      }
+                      return _pageView(context, _list[i], r);
                     },
                   ),
                 ),
-                SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                    child: Row(
-                      children: [
-                        IconButton(onPressed: _index == 0 ? null : () => _pages.previousPage(duration: const Duration(milliseconds: 200), curve: Curves.easeOut), icon: const Icon(Icons.chevron_left)),
-                        Expanded(
-                          child: TextButton(
-                            key: const Key('reader.pageLabel'),
-                            onPressed: _jump,
-                            child: Text(context.tr(LibraryStrings.pageOf.fill({'n': page.page, 't': _book.pageCount}))),
-                          ),
-                        ),
-                        IconButton(
-                          key: const Key('reader.next'),
-                          onPressed: _index >= _book.pages.length - 1 ? null : () => _pages.nextPage(duration: const Duration(milliseconds: 200), curve: Curves.easeOut),
-                          icon: const Icon(Icons.chevron_right),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                _footer(context, page),
               ],
             ),
     );
   }
+
+  Widget _pageView(BuildContext context, BookPage p, BookReading r) {
+    final text = Theme.of(context).textTheme;
+    return MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(MediaQuery.textScalerOf(context).scale(1) * _scale)),
+      child: ListView(
+        padding: AppSpacing.screen,
+        children: [
+          Text(context.tr(p.chapterTitle), style: text.labelMedium?.copyWith(color: Theme.of(context).colorScheme.primary)),
+          if (context.tr(p.heading).isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(context.tr(p.heading), style: text.titleLarge),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          if (context.tr(p.body).trim().isEmpty)
+            EmptyState(title: context.tr(LibraryStrings.blankPage), icon: Icons.insert_drive_file_outlined)
+          else
+            RichContent(withHighlights(context.tr(p.body), r.highlightsOn(p.page)), selectable: true),
+          if (r.notes[p.page] case final note?) ...[
+            const SizedBox(height: AppSpacing.lg),
+            Card(
+              key: const Key('reader.noteCard'),
+              color: Colors.amber.withValues(alpha: 0.15),
+              margin: EdgeInsets.zero,
+              child: ListTile(leading: const Icon(Icons.edit_note), title: Text(note), subtitle: Text(context.tr(LibraryStrings.pageNote))),
+            ),
+          ],
+          if (widget.info?.real ?? false) ...[
+            const SizedBox(height: AppSpacing.lg),
+            Text('${widget.info!.publisher} · ${widget.info!.edition}', textAlign: TextAlign.center, style: text.labelSmall?.copyWith(color: Theme.of(context).colorScheme.outline)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _footer(BuildContext context, BookPage page) => SafeArea(
+    top: false,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+      child: Row(
+        children: [
+          IconButton(onPressed: _index == 0 ? null : () => _pages.previousPage(duration: const Duration(milliseconds: 200), curve: Curves.easeOut), icon: const Icon(Icons.chevron_left)),
+          Expanded(
+            child: TextButton(
+              key: const Key('reader.pageLabel'),
+              onPressed: _jump,
+              child: Text(context.tr(LibraryStrings.pageOf.fill({'n': page.page, 't': _total}))),
+            ),
+          ),
+          IconButton(
+            key: const Key('reader.next'),
+            onPressed: _index >= _list.length - 1 ? null : () => _pages.nextPage(duration: const Duration(milliseconds: 200), curve: Curves.easeOut),
+            icon: const Icon(Icons.chevron_right),
+          ),
+        ],
+      ),
+    ),
+  );
 }

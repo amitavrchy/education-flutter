@@ -148,6 +148,39 @@ Still on the device by design: offline downloads, friend challenges, pronunciati
 match on the device's speech recognition) and app preferences.
 231 tests; live suite 16/16 (`LIVE_API=1 flutter test test/live`, backend in demo mode).
 
+### Session 7 (2026-12-01) — parity with the web's live features + mobile extras
+Everything the web gained on 27–28 Nov now works in the app (API mode), plus phone-only extras.
+
+- **Real textbooks**: the library, book detail and reader use the server's books (`/books`, `/books/:id/pages/:n`,
+  `/books/:id/search`) — e.g. the NCTB 2026 SSC Physics book (366 pages, real chapter ranges). Books without an
+  uploaded PDF show outline pages, clearly labelled. **Offline download is real**: every page is saved on the device
+  (`lib/features/library/server_books.dart`, `bookDownloadProvider`) and reads without internet.
+- **Account security**: change password (server checks the current one; other devices signed out), two-step
+  verification toggle, real active sessions with per-device sign-out (`features/account/remote_account.dart`).
+  Login handles `otpRequired` → OTP screen → `/auth/otp/verify` (`OtpRequiredException`, `OtpPurpose.login`).
+- **Support**: help tickets and feedback go to `/users/me/tickets` (support is notified).
+- **Social**: live weekly leaderboard (class/school) and friend challenges — send, accept/decline, play the
+  5-question quiz, results (`features/insights/social_live.dart`).
+- **AI**: AI study plan (`/planner/:sid/generate`, falls back to the local planner), flashcards from a note or a
+  tutor chat, notes from an uploaded PDF/photo/Word file (`/document-text`), pronunciation from a **recording**
+  (`record`, WAV → Gemini, word-by-word tips), AI-assessed mock speaking exam.
+- **Parent**: report by email (`/guardian/report-email`) and share sheet.
+- **Mobile extras**: share sheet (`share_plus`) for tutor conversations and reports; **daily study reminder
+  notifications** on the phone (`flutter_local_notifications`, `core/notifications/study_reminders.dart`,
+  scheduled from the planner's study time; Android needs compileSdk 37 + core-library desugaring).
+- Friendly Bangla messages for every server error code (`ApiException.friendlyMessage`), no raw codes.
+- Live-mode labels: demo/simulated wording only in the mock (`Env.useMockApi` getters); demo tools hidden in API mode.
+- App name is now **ShikkhaAI** (Android label, iOS display name).
+
+Tests: 239 unit/widget tests; `LIVE_API=1 flutter test test/live` (incl. `live_mobile_parity_test.dart`);
+on-device end-to-end with screenshots:
+`flutter drive --driver=test_driver/integration_test.dart --target=integration_test/live_app_test.dart -d <device>
+--dart-define=USE_MOCK_API=false --dart-define=API_BASE_URL=http://10.0.2.2:4000/api/v1` (Pixel 9 / Android 16
+emulator: passes; screenshots in build/screenshots/).
+
+Before a store release (owner): release signing key (`android/app/build.gradle.kts` still signs with debug keys),
+app icon and store listing, a deployed `API_BASE_URL`, and push notifications (FCM) if wanted.
+
 ## Continue on another PC
 1. `git clone https://github.com/amitavrchy/education-flutter.git && cd education-flutter`
 2. `flutter pub get && flutter analyze && flutter test` (do not change the global Flutter SDK)

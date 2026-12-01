@@ -16,6 +16,7 @@ import '../../../core/network/owner_sync.dart';
 import '../../progress/data/remote_progress.dart';
 import '../data/remote_notes.dart';
 import '../../ai_tools/remote_ai_tools.dart';
+import '../../../core/network/api_exception.dart';
 
 /// Notes CRUD with autosave history, folders, tags, favourites, linking and generation.
 class NotesController extends Notifier<List<Note>> {
@@ -251,7 +252,15 @@ class NotesController extends Notifier<List<Note>> {
     );
   }
 
-  Future<Note> generateFromUpload(String fileName, int bytes, AppLanguage lang) async {
+  /// API mode: the file's text is read on the server and the AI writes the note from it.
+  Future<Note> generateFromUpload(String fileName, int bytes, AppLanguage lang, {String? path}) async {
+    final remote = ref.read(remoteAiToolsProvider);
+    if (remote != null && path != null) {
+      final text = await remote.documentText(path, fileName);
+      if (text.trim().isEmpty) throw const ApiException(statusCode: 422, code: 'NO_TEXT_FOUND', message: 'ফাইলে পড়ার মতো কোনো লেখা পাওয়া যায়নি।');
+      final r = await remote.noteFromUpload(fileName, text);
+      return create(title: r.title, body: htmlToMarkdown(r.html), source: NoteSource.upload, tags: const ['upload'], aiGenerated: true);
+    }
     final out = generator.fromUpload(fileName, bytes, lang);
     return create(title: out.title, body: out.body, source: NoteSource.upload, tags: const ['upload'], aiGenerated: true);
   }

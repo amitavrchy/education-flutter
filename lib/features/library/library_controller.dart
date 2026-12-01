@@ -32,6 +32,9 @@ abstract final class LibraryStrings {
   static const textSize = Tr('লেখার আকার', 'Text size');
   static const askTeacher = Tr('এই বইয়ের শিক্ষককে জিজ্ঞেস করো', "Ask this book's teacher");
   static const offlineNotDownloaded = Tr('অফলাইন — এই বইটি ডাউনলোড করা নেই। অনলাইনে এসে ডাউনলোড করে নাও।', 'Offline — this book is not downloaded. Download it when you are back online.');
+  static const blankPage = Tr('এই পৃষ্ঠায় কোনো লেখা নেই।', 'This page has no text.');
+  static const outlineOnly = Tr('এই বইয়ের PDF এখনো আপলোড হয়নি — পৃষ্ঠাগুলো অধ্যায়ের রূপরেখা থেকে তৈরি নমুনা।', 'This book\'s PDF has not been uploaded yet — pages are samples made from the chapter outline.');
+  static const downloadFailed = Tr('ডাউনলোড শেষ হয়নি — ইন্টারনেট দেখে আবার চেষ্টা করো (যা নামানো হয়েছে তা থাকবে)।', 'The download did not finish — check your connection and retry (pages saved so far are kept).');
   static const sample = Tr('নমুনা পাঠ্যবই — ডেমোর জন্য লেখা কৃত্রিম বিষয়বস্তু, আসল NCTB বই নয়।', 'Sample textbook — synthetic content written for the demo, not a real NCTB book.');
   static const noBooks = Tr('কোনো বই পাওয়া যায়নি', 'No books found');
   static const filters = Tr('ফিল্টার', 'Filters');

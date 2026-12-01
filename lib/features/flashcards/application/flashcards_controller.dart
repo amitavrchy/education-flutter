@@ -241,14 +241,27 @@ class FlashcardsController extends Notifier<FlashcardState> {
     return createDeck(ch.chapter.title.of(lang), source: DeckSource.chapter, subjectId: ch.subject.id, chapterId: chapterId, cards: cards, ai: true);
   }
 
+  /// API mode: the AI writes the cards from the student's material; null when it is unavailable.
+  Future<List<(String, String)>?> _aiCards(String text, String title) async {
+    final remote = ref.read(remoteAiToolsProvider);
+    if (remote == null || text.trim().length < 40) return null;
+    try {
+      final cards = await remote.flashcardsFromText(text, title: title);
+      return [for (final c in cards) if (c.front.isNotEmpty && c.back.isNotEmpty) (c.front, c.back)];
+    } on Object {
+      return null;
+    }
+  }
+
   Future<Deck?> generateFromNote(Note n) async {
-    final cards = cardsFromMarkdown(n.body);
+    final cards = await _aiCards(n.body, n.title) ?? cardsFromMarkdown(n.body);
     if (cards.isEmpty) return null;
-    return createDeck(n.title.isEmpty ? 'Note' : n.title, source: DeckSource.notes, subjectId: n.subjectId, chapterId: n.chapterId, cards: cards);
+    return createDeck(n.title.isEmpty ? 'Note' : n.title, source: DeckSource.notes, subjectId: n.subjectId, chapterId: n.chapterId, cards: cards, ai: ref.read(remoteAiToolsProvider) != null);
   }
 
   Future<Deck?> generateFromConversation(Conversation c, AppLanguage lang) async {
-    final cards = cardsFromConversation(c, lang);
+    final transcript = [for (final m in c.messages) m.text].join('\n\n');
+    final cards = await _aiCards(transcript, c.title) ?? cardsFromConversation(c, lang);
     if (cards.isEmpty) return null;
     return createDeck(c.title.isEmpty ? 'AI chat' : c.title, source: DeckSource.conversation, subjectId: c.context.subjectId, cards: cards, ai: true);
   }

@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:record/record.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/l10n/tr.dart';
@@ -10,6 +14,7 @@ import '../progress/data/remote_progress.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../shared/widgets/app_page_scaffold.dart';
 import '../../shared/widgets/badges.dart';
+import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/feedback.dart';
 import '../../shared/widgets/progress.dart';
 import '../../shared/widgets/rich_content.dart';
@@ -65,7 +70,15 @@ abstract final class EngStrings {
   static const speakHint = Tr('মাইক চেপে একটি ইংরেজি বাক্য বলো — বা লিখে দাও। কোচ সংশোধন করবে ও উচ্চারণ শুনিয়ে দেবে।', 'Tap the mic and say an English sentence — or type it. The coach corrects it and reads it back.');
   static const listen = Tr('শোনো', 'Listen');
   static const micOff = Tr('এই ডিভাইসে কণ্ঠ শনাক্তকরণ নেই — লিখে দাও।', 'Speech recognition is unavailable here — type instead.');
-  static const pronunciation = Tr('উচ্চারণ অনুশীলন (সিমুলেটেড)', 'Pronunciation practice (simulated)');
+  static const pronunciation = Tr('উচ্চারণ অনুশীলন', 'Pronunciation practice');
+  static const record = Tr('রেকর্ড করে যাচাই', 'Record & check');
+  static const stopRecord = Tr('থামাও ও যাচাই', 'Stop & check');
+  static const checking = Tr('AI শুনছে…', 'The AI is listening…');
+  static const aiPronHint = Tr('তোমার রেকর্ডিং AI শুনে প্রতিটি শব্দের উচ্চারণ যাচাই করে টিপস দেয়। রেকর্ডিং সংরক্ষণ হয় না।', 'The AI listens to your recording and checks each word, with tips. Recordings are not stored.');
+  static const heardAs = Tr('যা শোনা গেছে', 'Heard');
+  static const completeness = Tr('সম্পূর্ণতা', 'Completeness');
+  static const aiExamScore = Tr('AI মূল্যায়ন: প্রাসঙ্গিকতা, সাবলীলতা, ব্যাকরণ ও শব্দভান্ডার দেখে।', 'AI assessment of relevance, fluency, grammar and vocabulary.');
+  static const assessing = Tr('AI মূল্যায়ন করছে…', 'The AI is assessing…');
   static const sayThis = Tr('এই বাক্যটি বলো:', 'Say this sentence:');
   static const pronScore = Tr('উচ্চারণ স্কোর: {n}% — মিস হওয়া শব্দ: {w}', 'Pronunciation score: {n}% — missed words: {w}');
   static const examIntro = Tr('৩টি প্রশ্ন, প্রতিটিতে ৪৫ সেকেন্ড। মাইকে বা লিখে উত্তর দাও।', '3 prompts, 45 seconds each. Answer by voice or typing.');
@@ -78,7 +91,7 @@ abstract final class EngStrings {
   static const plan = Tr('তোমার উন্নতির পরিকল্পনা', 'Your improvement plan');
   static const planLine = Tr('{s}: প্রতিদিন ১০ মিনিট — এখন {n}%', '{s}: 10 minutes a day — now {n}%');
   static const noScores = Tr('কোনো অনুশীলন এখনো হয়নি — যেকোনো ট্যাব থেকে শুরু করো।', 'No practice yet — start from any tab.');
-  static const simulatedScore = Tr('স্কোর সিমুলেটেড — আসল পরীক্ষকের মূল্যায়ন নয়।', 'Scores are simulated — not an examiner’s assessment.');
+  static const simulatedScore = Tr('অফলাইন আনুমানিক স্কোর — আসল পরীক্ষকের মূল্যায়ন নয়।', 'Offline estimate — not an examiner’s assessment.');
 }
 
 enum EngSkill {
@@ -732,15 +745,96 @@ class _SpeakingTab extends ConsumerStatefulWidget {
 class _SpeakingTabState extends ConsumerState<_SpeakingTab> {
   final _speak = TextEditingController();
   final _pron = TextEditingController();
+  final _recorder = AudioRecorder();
   String? _feedback;
   int _target = 0;
   (int, List<String>)? _pronResult;
+  Map<String, dynamic>? _ai;
+  bool _recording = false;
+  bool _checking = false;
 
   @override
   void dispose() {
     _speak.dispose();
     _pron.dispose();
+    unawaited(_recorder.dispose());
     super.dispose();
+  }
+
+  /// API mode: record the sentence (WAV) and let the AI score it word by word.
+  Future<void> _record(String target) async {
+    final ai = ref.read(remoteAiToolsProvider);
+    if (ai == null) return;
+    if (!_recording) {
+      if (!await _recorder.hasPermission()) {
+        if (mounted) context.showSnack(EngStrings.micOff);
+        return;
+      }
+      final path = '${Directory.systemTemp.path}/pron-${DateTime.now().millisecondsSinceEpoch}.wav';
+      await _recorder.start(const RecordConfig(encoder: AudioEncoder.wav, sampleRate: 16000, numChannels: 1), path: path);
+      setState(() {
+        _recording = true;
+        _ai = null;
+      });
+      return;
+    }
+    final path = await _recorder.stop();
+    setState(() {
+      _recording = false;
+      _checking = true;
+    });
+    try {
+      final file = path == null ? null : File(path);
+      final bytes = file != null && file.existsSync() ? await file.readAsBytes() : null;
+      final r = await ai.pronunciation(target, audio: bytes, transcript: _pron.text);
+      if (file != null && file.existsSync()) await file.delete();
+      if (!mounted) return;
+      setState(() => _ai = r);
+      await ref.read(englishProvider.notifier).record(EngSkill.speaking, (r['score'] as num?)?.round() ?? 0);
+    } on ApiException catch (e) {
+      if (mounted) context.showErrorSnack(e);
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  Widget _aiResult(BuildContext context, Map<String, dynamic> r) {
+    final text = Theme.of(context).textTheme;
+    final words = [for (final w in r['words'] as List? ?? const []) (w as Map).cast<String, dynamic>()];
+    return Card(
+      key: const Key('pron.aiResult'),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${context.tr(EngStrings.pronunciation)}: ${context.pct((r['score'] as num?)?.round() ?? 0)}', style: text.titleMedium),
+            const SizedBox(height: AppSpacing.xs),
+            LabeledProgress(label: context.tr(EngStrings.accuracy), value: ((r['accuracy'] as num?) ?? 0) / 100, trailing: context.pct((r['accuracy'] as num?)?.round() ?? 0)),
+            LabeledProgress(label: context.tr(EngStrings.fluency), value: ((r['fluency'] as num?) ?? 0) / 100, trailing: context.pct((r['fluency'] as num?)?.round() ?? 0)),
+            LabeledProgress(label: context.tr(EngStrings.completeness), value: ((r['completeness'] as num?) ?? 0) / 100, trailing: context.pct((r['completeness'] as num?)?.round() ?? 0)),
+            if ((r['transcript'] as String? ?? '').isNotEmpty) Text('${context.tr(EngStrings.heardAs)}: ${r['transcript']}', style: text.bodySmall),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              children: [
+                for (final w in words)
+                  Chip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text(w['word'] as String? ?? ''),
+                    backgroundColor: (w['ok'] == true ? Colors.green : Colors.red).withValues(alpha: 0.15),
+                  ),
+              ],
+            ),
+            for (final w in words)
+              if (w['ok'] != true && (w['tip'] as String? ?? '').isNotEmpty)
+                Padding(padding: const EdgeInsets.only(top: 4), child: Text('• ${w['word']}${(w['heard'] as String? ?? '').isNotEmpty ? ' (${w['heard']})' : ''}: ${w['tip']}', style: text.bodySmall)),
+            for (final t in r['tips'] as List? ?? const []) Padding(padding: const EdgeInsets.only(top: 4), child: Text('💡 $t', style: text.bodySmall)),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _mic(TextEditingController c) async {
@@ -816,12 +910,26 @@ class _SpeakingTabState extends ConsumerState<_SpeakingTab> {
                 _target++;
                 _pron.clear();
                 _pronResult = null;
+                _ai = null;
               }),
               child: Text(context.tr(EngStrings.next)),
             ),
           ],
         ),
         if (_pronResult case (final s, final missed)) Text(context.tr(EngStrings.pronScore.fill({'n': s, 'w': missed.isEmpty ? '—' : missed.join(', ')})), key: const Key('pron.result')),
+        if (ref.watch(remoteAiToolsProvider) != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          Text(context.tr(EngStrings.aiPronHint), style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: AppSpacing.xs),
+          FilledButton.tonalIcon(
+            key: const Key('pron.record'),
+            onPressed: _checking ? null : () => _record(target),
+            icon: Icon(_recording ? Icons.stop_circle_outlined : Icons.fiber_manual_record, color: _recording ? Colors.red : null),
+            label: Text(context.tr(_checking ? EngStrings.checking : (_recording ? EngStrings.stopRecord : EngStrings.record))),
+          ),
+          if (_checking) const Padding(padding: EdgeInsets.only(top: AppSpacing.sm), child: LinearProgressIndicator()),
+          if (_ai case final r?) _aiResult(context, r),
+        ],
       ],
     );
   }
@@ -843,6 +951,58 @@ class _ExamTabState extends ConsumerState<_ExamTab> {
   void dispose() {
     _answer.dispose();
     super.dispose();
+  }
+
+  Future<Map<String, dynamic>>? _assessment;
+
+  /// API mode: the AI assesses all answers together (relevance, fluency, grammar, vocabulary).
+  Widget _aiExamResult(BuildContext context, RemoteAiTools ai) {
+    _assessment ??= ai.writing(
+      [for (final (i, q) in _examPrompts.indexed) 'Q${i + 1}: $q\nA: ${i < _answers.length && _answers[i].trim().isNotEmpty ? _answers[i] : '(no answer)'}'].join('\n\n'),
+      kind: 'speaking exam answers',
+      prompt: 'Mock speaking exam — judge each answer for relevance, fluency, grammar and vocabulary',
+      minWords: 8 * _examPrompts.length,
+      maxWords: 600,
+    ).then((r) async {
+      await ref.read(englishProvider.notifier).record(EngSkill.speaking, (r['overall'] as num?)?.round() ?? 0);
+      return r;
+    });
+    final text = Theme.of(context).textTheme;
+    return FutureBuilder(
+      future: _assessment,
+      builder: (context, snap) {
+        if (snap.hasError) return ListView(children: [Text(context.tr(errorMessageOf(snap.error!))), FilledButton(onPressed: () => setState(() => _assessment = null), child: Text(context.tr(EngStrings.restart)))]);
+        if (!snap.hasData) return Column(mainAxisSize: MainAxisSize.min, children: [Text(context.tr(EngStrings.assessing)), const SizedBox(height: AppSpacing.sm), const LinearProgressIndicator()]);
+        final r = snap.data!;
+        final scores = (r['scores'] as Map?)?.cast<String, dynamic>() ?? const {};
+        int v(String k) => (scores[k] as num?)?.round() ?? 0;
+        final overall = (r['overall'] as num?)?.round() ?? 0;
+        final band = (overall / 100 * 9).clamp(1, 9).toStringAsFixed(1);
+        return ListView(
+          children: [
+            Text(context.tr(EngStrings.examDone.fill({'b': band})), key: const Key('exam.done'), style: text.titleMedium),
+            const SizedBox(height: AppSpacing.sm),
+            LabeledProgress(label: context.tr(EngStrings.fluency), value: v('structure') / 100, trailing: context.pct(v('structure'))),
+            LabeledProgress(label: context.tr(EngStrings.vocabRange), value: v('vocabulary') / 100, trailing: context.pct(v('vocabulary'))),
+            LabeledProgress(label: context.tr(EngStrings.accuracy), value: v('grammar') / 100, trailing: context.pct(v('grammar'))),
+            const SizedBox(height: AppSpacing.sm),
+            for (final x in r['strengths'] as List? ?? const []) Text('✓ $x', style: text.bodySmall),
+            for (final x in (r['issues'] as List? ?? const []).take(4))
+              Text('• ${(x as Map)['why']}${(x['fix'] as String? ?? '').isNotEmpty ? ' → ${x['fix']}' : ''}', style: text.bodySmall),
+            const SizedBox(height: AppSpacing.sm),
+            InfoBanner(message: context.tr(EngStrings.aiExamScore)),
+            FilledButton(
+              onPressed: () => setState(() {
+                _answers.clear();
+                _assessment = null;
+                _started = false;
+              }),
+              child: Text(context.tr(EngStrings.restart)),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   (int, int, int) get _scores {
@@ -869,6 +1029,8 @@ class _ExamTabState extends ConsumerState<_ExamTab> {
       );
     }
     if (done) {
+      final ai = ref.read(remoteAiToolsProvider);
+      if (ai != null) return _aiExamResult(context, ai);
       final (f, r, a) = _scores;
       final band = ((f + r + a) / 3 / 100 * 9).clamp(1, 9).toStringAsFixed(1);
       return ListView(

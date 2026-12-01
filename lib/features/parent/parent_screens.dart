@@ -1,6 +1,8 @@
 import 'package:fl_chart/fl_chart.dart';
+import '../../core/config/env.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -22,6 +24,7 @@ import '../../shared/widgets/stat_card.dart';
 import '../dashboard/presentation/widgets/greeting_header.dart';
 import '../planner/domain/study_task.dart';
 import 'guardian_controller.dart';
+import 'remote_guardian.dart';
 
 abstract final class PStr {
   static const home = Tr('ড্যাশবোর্ড', 'Dashboard');
@@ -38,10 +41,10 @@ abstract final class PStr {
   static const childrenSub = Tr('যুক্ত শিক্ষার্থী ও শেয়ার করা তথ্য', 'Linked students and what they share');
   static const link = Tr('সন্তান যুক্ত করো', 'Link a child');
   static const linkCode = Tr('লিংক কোড', 'Link code');
-  static const linkCodeHint = Tr('শিক্ষার্থীর অ্যাপ → গোপনীয়তা থেকে কোড নিন (ডেমো: SHK-2741)', "From the student's app → Privacy (demo: SHK-2741)");
+  static Tr get linkCodeHint => Env.useMockApi ? const Tr('শিক্ষার্থীর অ্যাপ → গোপনীয়তা থেকে কোড নিন (ডেমো: SHK-2741)', "From the student's app → Privacy (demo: SHK-2741)") : const Tr('শিক্ষার্থীর অ্যাপ → গোপনীয়তা থেকে কোড নিন', 'From the student\'s app → Privacy');
   static const relation = Tr('সম্পর্ক', 'Relation');
   static const next = Tr('পরবর্তী', 'Next');
-  static const otp = Tr('আপনার ফোনে পাঠানো OTP (ডেমো: 123456)', 'OTP sent to your phone (demo: 123456)');
+  static Tr get otp => Env.useMockApi ? const Tr('আপনার ফোনে পাঠানো OTP (ডেমো: 123456)', 'OTP sent to your phone (demo: 123456)') : const Tr('আপনার ফোন/ইমেইলে পাঠানো OTP', 'OTP sent to your phone/email');
   static const verify = Tr('যাচাই করো', 'Verify');
   static const linked = Tr('সন্তান যুক্ত হয়েছে', 'Child linked');
   static const unlink = Tr('সংযোগ বিচ্ছিন্ন', 'Unlink');
@@ -66,7 +69,9 @@ abstract final class PStr {
   static const download = Tr('ডাউনলোড', 'Download');
   static const downloaded = Tr('রিপোর্ট কপি হয়েছে — যেকোনো অ্যাপে পেস্ট করুন', 'Report copied — paste it into any app');
   static const email = Tr('ইমেইল', 'Email');
-  static const emailed = Tr('রিপোর্ট ইমেইলে পাঠানো হয়েছে (ডেমো)', 'Report emailed (demo)');
+  static const emailed = Tr('রিপোর্ট আপনার ইমেইলে পাঠানো হয়েছে', 'Report sent to your email');
+  static const emailOffline = Tr('অফলাইন মোডে ইমেইল পাঠানো যায় না — শেয়ার ব্যবহার করুন', 'Email is not available offline — use Share');
+  static const share = Tr('শেয়ার', 'Share');
   static const print = Tr('প্রিন্ট', 'Print');
   static const printed = Tr('প্রিন্ট ডায়ালগ ডেমোতে নেই — ডাউনলোড করে প্রিন্ট করুন', 'No print dialog in the demo — download and print');
   static const calendar = Tr('ক্যালেন্ডার', 'Calendar');
@@ -105,7 +110,7 @@ abstract final class PStr {
   static const gotIt = Tr('বুঝেছি', 'Got it');
   static const latestFeedback = Tr('সর্বশেষ শিক্ষকের মন্তব্য', 'Latest teacher feedback');
   static const studyByDay = Tr('দিনভিত্তিক পড়ার সময়', 'Study time by day');
-  static const reportFooter = Tr('এই রিপোর্টে AI কথোপকথন অন্তর্ভুক্ত নয়। সব তথ্য ডেমো।', 'AI conversations are not included in this report. All data is demo.');
+  static Tr get reportFooter => Env.useMockApi ? const Tr('এই রিপোর্টে AI কথোপকথন অন্তর্ভুক্ত নয়। সব তথ্য ডেমো।', 'AI conversations are not included in this report. All data is demo.') : const Tr('এই রিপোর্টে AI কথোপকথন অন্তর্ভুক্ত নয়।', 'AI conversations are not included in this report.');
   static const notShared = Tr('শেয়ার করা নেই', 'not shared');
   static const student = Tr('শিক্ষার্থী', 'Student');
   static const period = Tr('সময়কাল', 'Period');
@@ -1028,8 +1033,28 @@ class _ParentReportsScreenState extends ConsumerState<ParentReportsScreen> {
                     icon: const Icon(Icons.download),
                     label: Text(context.tr(PStr.download)),
                   ),
-                  OutlinedButton.icon(onPressed: () => context.showSnack(PStr.emailed), icon: const Icon(Icons.mail_outline), label: Text(context.tr(PStr.email))),
-                  OutlinedButton.icon(onPressed: () => context.showSnack(PStr.printed), icon: const Icon(Icons.print_outlined), label: Text(context.tr(PStr.print))),
+                  OutlinedButton.icon(
+                    key: const Key('report.email'),
+                    onPressed: () async {
+                      final remote = ref.read(remoteGuardianProvider);
+                      if (remote == null) return context.showSnack(PStr.emailOffline);
+                      try {
+                        final title = '${context.tr(_monthly ? PStr.monthly : PStr.weekly)} ${context.tr(PStr.reports)} — ${s.link.studentName}';
+                        await remote.emailReport(ref.read(guardianProvider.notifier).studentIdOf(s.link.id) ?? '', title, lines);
+                        if (context.mounted) context.showSnack(PStr.emailed);
+                      } on ApiException catch (e) {
+                        if (context.mounted) context.showErrorSnack(e);
+                      }
+                    },
+                    icon: const Icon(Icons.mail_outline),
+                    label: Text(context.tr(PStr.email)),
+                  ),
+                  OutlinedButton.icon(
+                    key: const Key('report.share'),
+                    onPressed: () => SharePlus.instance.share(ShareParams(text: '${s.link.studentName}\n\n${lines.join('\n')}', subject: context.tr(PStr.reports))),
+                    icon: const Icon(Icons.share_outlined),
+                    label: Text(context.tr(PStr.share)),
+                  ),
                 ],
               ),
             ],

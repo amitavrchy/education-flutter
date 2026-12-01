@@ -83,10 +83,13 @@ abstract final class TutorStrings {
   static const shareIncludeName = Tr('আমার নাম যুক্ত করো', 'Include my name');
   static const shareIncludeSources = Tr('উৎস যুক্ত করো', 'Include sources');
   static const shareNote = Tr(
-    'ডিফল্টভাবে তোমার নাম ও ব্যক্তিগত তথ্য লুকানো থাকে। লিংকটি সিমুলেটেড — ডেমোতে কোথাও আপলোড হয় না।',
-    'Your name and personal details are hidden by default. The link is simulated — nothing is uploaded in the demo.',
+    'ডিফল্টভাবে তোমার নাম লুকানো থাকে। কথোপকথনটি লেখা হিসেবে WhatsApp, Messenger বা যেকোনো অ্যাপে পাঠাতে পারবে।',
+    'Your name is hidden by default. The conversation is shared as text to WhatsApp, Messenger or any app.',
   );
-  static const linkCopied = Tr('শেয়ার লিংক কপি হয়েছে (সিমুলেটেড)', 'Share link copied (simulated)');
+  static const shareAction = Tr('শেয়ার', 'Share');
+  static const student = Tr('শিক্ষার্থী', 'Student');
+  static const tutorName = Tr('AI টিউটর', 'AI tutor');
+  static Tr get linkCopied => Env.useMockApi ? const Tr('শেয়ার লিংক কপি হয়েছে (সিমুলেটেড)', 'Share link copied (simulated)') : const Tr('কথোপকথন শেয়ার করা হয়েছে', 'Conversation shared');
   static const export = Tr('এক্সপোর্ট (Markdown)', 'Export (Markdown)');
   static const toQuiz = Tr('কুইজ বানাও', 'Make a quiz');
   static const toNotes = Tr('নোটে রূপান্তর', 'Convert to notes');

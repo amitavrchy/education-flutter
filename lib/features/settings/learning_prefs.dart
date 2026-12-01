@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../account/remote_account.dart';
+import '../../shared/widgets/error_view.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,7 +47,13 @@ abstract final class PrefStrings {
   static const changePassword = Tr('পাসওয়ার্ড পরিবর্তন', 'Change password');
   static const current = Tr('বর্তমান পাসওয়ার্ড', 'Current password');
   static const newPassword = Tr('নতুন পাসওয়ার্ড (৮+ অক্ষর)', 'New password (8+ characters)');
-  static const passwordChanged = Tr('পাসওয়ার্ড পরিবর্তন হয়েছে (ডেমো)', 'Password changed (demo)');
+  static const passwordChanged = Tr('পাসওয়ার্ড পরিবর্তন হয়েছে', 'Password changed');
+  static const otherDevicesOut = Tr('পাসওয়ার্ড পরিবর্তন হয়েছে — অন্য সব ডিভাইস থেকে সাইন আউট করা হয়েছে', 'Password changed — other devices were signed out');
+  static const twoStepOn = Tr('দুই-ধাপ যাচাই চালু — পরের লগইনে কোড লাগবে', 'Two-step verification on — your next sign-in will ask for a code');
+  static const twoStepOff = Tr('দুই-ধাপ যাচাই বন্ধ', 'Two-step verification off');
+  static const twoStepServerHint = Tr('পাসওয়ার্ড দেওয়ার পর ফোন/ইমেইলে আসা কোড লাগবে', 'A code sent to your phone/email is needed after the password');
+  static const signOutDevice = Tr('সাইন আউট', 'Sign out');
+  static const sessionEnded = Tr('সেশন বন্ধ হয়েছে', 'Session signed out');
   static const passwordShort = Tr('নতুন পাসওয়ার্ড অন্তত ৮ অক্ষরের হতে হবে', 'The new password needs at least 8 characters');
   static const twoStep = Tr('দুই-ধাপে যাচাই (OTP)', 'Two-step verification (OTP)');
   static const twoStepHint = Tr('নতুন ডিভাইসে লগইন করলে ফোনে কোড যাবে', 'A code is sent to your phone when you sign in on a new device');
@@ -210,6 +218,13 @@ class LearningPrefsController extends Notifier<LearningPrefs> {
   }
 
   Future<void> changePassword(String current, String next) async {
+    final remote = ref.read(remoteAccountProvider);
+    if (remote != null) {
+      if (next.length < 8) throw const ApiException(statusCode: 400, code: 'WEAK_PASSWORD', message: 'নতুন পাসওয়ার্ড অন্তত ৮ অক্ষরের হতে হবে');
+      await remote.changePassword(current, next);
+      await update((p) => p.copyWith(passwordChangedAt: DateTime.now()));
+      return;
+    }
     await ref.read(mockSimulatorProvider).run(() {});
     if (current.isEmpty) throw const ApiException(statusCode: 400, code: 'INVALID', message: 'বর্তমান পাসওয়ার্ড দিন');
     if (next.length < 8) throw const ApiException(statusCode: 400, code: 'WEAK_PASSWORD', message: 'নতুন পাসওয়ার্ড অন্তত ৮ অক্ষরের হতে হবে');
@@ -353,10 +368,90 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
     super.dispose();
   }
 
+  Future<void> _changePassword(LearningPrefsController c) async {
+    try {
+      await c.changePassword(_current.text, _next.text);
+      _current.clear();
+      _next.clear();
+      ref.invalidate(serverSessionsProvider);
+      if (mounted) context.showSnack(ref.read(remoteAccountProvider) == null ? PrefStrings.passwordChanged : PrefStrings.otherDevicesOut);
+    } on ApiException catch (e) {
+      if (mounted) context.showErrorSnack(e);
+    }
+  }
+
+  /// API mode: two-step verification and the account's real sign-ins.
+  List<Widget> _live(BuildContext context, RemoteAccount remote) {
+    final twoFa = ref.watch(serverTwoFactorProvider);
+    final sessions = ref.watch(serverSessionsProvider);
+    return [
+      SwitchListTile(
+        key: const Key('sec.twoStep'),
+        contentPadding: EdgeInsets.zero,
+        title: Text(context.tr(PrefStrings.twoStep)),
+        subtitle: Text(context.tr(PrefStrings.twoStepServerHint)),
+        value: twoFa.value ?? false,
+        onChanged: twoFa.isLoading
+            ? null
+            : (v) async {
+                try {
+                  await remote.setTwoFactor(v);
+                  ref.invalidate(serverTwoFactorProvider);
+                  if (context.mounted) context.showSnack(v ? PrefStrings.twoStepOn : PrefStrings.twoStepOff);
+                } on ApiException catch (e) {
+                  if (context.mounted) context.showErrorSnack(e);
+                }
+              },
+      ),
+      SectionHeader(title: context.tr(PrefStrings.sessions)),
+      ...sessions.when(
+        loading: () => const [Padding(padding: EdgeInsets.all(AppSpacing.md), child: Center(child: CircularProgressIndicator()))],
+        error: (e, _) => [ErrorView(onRetry: () => ref.invalidate(serverSessionsProvider))],
+        data: (list) => [
+          for (final s in list)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(s.isPhone ? Icons.phone_android : Icons.laptop),
+              title: Text(s.device),
+              subtitle: Text('${s.ip.isEmpty ? '' : '${s.ip} · '}${relativeTime(s.lastUsed, context.lang)}'),
+              trailing: s.current
+                  ? Pill(context.tr(PrefStrings.thisDevice), tone: Tone.success)
+                  : TextButton(
+                      onPressed: () async {
+                        try {
+                          await remote.revokeSession(s.id);
+                          ref.invalidate(serverSessionsProvider);
+                          if (context.mounted) context.showSnack(PrefStrings.sessionEnded);
+                        } on ApiException catch (e) {
+                          if (context.mounted) context.showErrorSnack(e);
+                        }
+                      },
+                      child: Text(context.tr(PrefStrings.signOutDevice)),
+                    ),
+            ),
+          if (list.where((s) => !s.current).length > 1)
+            OutlinedButton.icon(
+              key: const Key('sec.signOutOthers'),
+              onPressed: () async {
+                for (final s in list.where((s) => !s.current)) {
+                  await remote.revokeSession(s.id);
+                }
+                ref.invalidate(serverSessionsProvider);
+                if (context.mounted) context.showSnack(PrefStrings.signedOut);
+              },
+              icon: const Icon(Icons.logout),
+              label: Text(context.tr(PrefStrings.signOutOthers)),
+            ),
+        ],
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = ref.watch(learningPrefsProvider);
     final c = ref.read(learningPrefsProvider.notifier);
+    final remote = ref.watch(remoteAccountProvider);
     return AppPageScaffold(
       title: context.tr(PrefStrings.security),
       body: Column(
@@ -367,22 +462,10 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
           const SizedBox(height: AppSpacing.sm),
           TextField(key: const Key('sec.next'), controller: _next, obscureText: true, decoration: InputDecoration(labelText: context.tr(PrefStrings.newPassword))),
           const SizedBox(height: AppSpacing.sm),
-          FilledButton(
-            key: const Key('sec.save'),
-            onPressed: () async {
-              try {
-                await c.changePassword(_current.text, _next.text);
-                _current.clear();
-                _next.clear();
-                if (context.mounted) context.showSnack(PrefStrings.passwordChanged);
-              } on ApiException catch (e) {
-                if (context.mounted) context.showErrorSnack(e);
-              }
-            },
-            child: Text(context.tr(S.save)),
-          ),
+          FilledButton(key: const Key('sec.save'), onPressed: () => _changePassword(c), child: Text(context.tr(S.save))),
           if (p.passwordChangedAt != null) Text(relativeTime(p.passwordChangedAt!, context.lang), style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: AppSpacing.md),
+          if (remote != null) ..._live(context, remote) else ...[
           SwitchListTile(key: const Key('sec.twoStep'), contentPadding: EdgeInsets.zero, title: Text(context.tr(PrefStrings.twoStep)), subtitle: Text(context.tr(PrefStrings.twoStepHint)), value: p.twoStep, onChanged: (v) => c.update((x) => x.copyWith(twoStep: v))),
           SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(context.tr(PrefStrings.loginAlerts)), value: p.loginAlerts, onChanged: (v) => c.update((x) => x.copyWith(loginAlerts: v))),
           SectionHeader(title: context.tr(PrefStrings.sessions)),
@@ -404,6 +487,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
               icon: const Icon(Icons.logout),
               label: Text(context.tr(PrefStrings.signOutOthers)),
             ),
+          ],
         ],
       ),
     );

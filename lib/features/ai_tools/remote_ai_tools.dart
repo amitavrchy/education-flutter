@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -161,6 +162,60 @@ class RemoteAiTools {
       'conversation': ?conversation,
     }, parse: _map)).data;
     return (title: r['title'] as String? ?? '', html: r['html'] as String? ?? '');
+  }
+
+  /// Cards written from the student's own material (a note, a tutor conversation).
+  Future<List<({String front, String back, String? hint})>> flashcardsFromText(String text, {String? title, int count = 12}) async {
+    final r = (await _api.post('/flashcards/$studentId/generate', body: {'sourceText': text.length > 30000 ? text.substring(0, 30000) : text, 'title': ?title, 'count': count}, parse: _map)).data;
+    return [
+      for (final c in r['cards'] as List? ?? const []) (front: (c as Map)['front'] as String? ?? '', back: c['back'] as String? ?? '', hint: c['hint'] as String?),
+    ];
+  }
+
+  /// Text of a picked file (PDF, photo, Word, text) read on the server; nothing is stored.
+  Future<String> documentText(String path, String fileName) async {
+    final form = FormData.fromMap({'file': await MultipartFile.fromFile(path, filename: fileName)});
+    final r = (await _api.post('/document-text', body: form, parse: _map)).data;
+    return r['text'] as String? ?? '';
+  }
+
+  /// A note written from an uploaded file's text.
+  Future<({String title, String html})> noteFromUpload(String fileName, String text, {String kind = 'short'}) async {
+    final r = (await _api.post('/notes/$studentId/generate', body: {'kind': kind, 'uploadText': 'File: $fileName\n\n${text.length > 29000 ? text.substring(0, 29000) : text}'}, parse: _map)).data;
+    return (title: r['title'] as String? ?? fileName, html: r['html'] as String? ?? '');
+  }
+
+  /// Pronunciation score of a read sentence: a recording (WAV/M4A bytes) and/or the device transcript.
+  Future<Map<String, dynamic>> pronunciation(String target, {List<int>? audio, String audioType = 'audio/wav', String? transcript}) async =>
+      (await _api.post('/english/$studentId/pronunciation', body: {
+        'target': target,
+        if (audio != null) 'audio': 'data:$audioType;base64,${base64Encode(audio)}',
+        if (transcript != null && transcript.trim().isNotEmpty) 'transcript': transcript,
+      }, parse: _map)).data;
+
+  /// AI study plan (StudyTask records in the web shape) weighted towards weak chapters.
+  Future<List<Map<String, dynamic>>> plan({
+    required List<String> subjectIds,
+    required List<String> weakChapterIds,
+    required DateTime start,
+    required int days,
+    required int dailyMinutes,
+    required int startMinute,
+    DateTime? examDate,
+    String goal = '',
+  }) async {
+    String day(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    final r = (await _api.post('/planner/$studentId/generate', body: {
+      'subjectIds': subjectIds.take(20).toList(),
+      'weakChapterIds': weakChapterIds.take(100).toList(),
+      'startDate': day(start),
+      'days': days.clamp(1, 28),
+      'dailyMinutes': dailyMinutes.clamp(15, 600),
+      'startTime': '${(startMinute ~/ 60).toString().padLeft(2, '0')}:${(startMinute % 60).toString().padLeft(2, '0')}',
+      if (examDate != null && examDate.isAfter(start)) 'examDate': day(examDate),
+      if (goal.isNotEmpty) 'goal': goal,
+    }, parse: _map)).data;
+    return [for (final t in r['tasks'] as List? ?? const []) (t as Map).cast<String, dynamic>()];
   }
 
   Future<Map<String, dynamic>> writing(String text, {required String kind, String prompt = '', int minWords = 0, int maxWords = 1000}) async =>

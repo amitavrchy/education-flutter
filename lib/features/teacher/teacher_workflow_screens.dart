@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/config/env.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/l10n/common_strings.dart';
@@ -93,7 +94,7 @@ abstract final class WStr {
   static const classes = Tr('ক্লাস', 'Classes');
   static const openReviews = Tr('খোলা পর্যালোচনা', 'Open reviews');
   static const students = Tr('শিক্ষার্থীদের পারফরম্যান্স', 'Student performance');
-  static const studentsSub = Tr('আপনার শ্রেণির শিক্ষার্থী — সংক্ষিপ্ত পরিসংখ্যান (ডেমো)', 'Students in your classes — summary statistics (demo)');
+  static Tr get studentsSub => Env.useMockApi ? const Tr('আপনার শ্রেণির শিক্ষার্থী — সংক্ষিপ্ত পরিসংখ্যান (ডেমো)', 'Students in your classes — summary statistics (demo)') : const Tr('আপনার শ্রেণির শিক্ষার্থী — সংক্ষিপ্ত পরিসংখ্যান', 'Students in your classes — summary statistics');
   static const searchStudents = Tr('শিক্ষার্থী খুঁজুন', 'Search students');
   static const needsHelp = Tr('সাহায্য দরকার', 'Needs help');
   static const onTrack = Tr('ঠিক পথে', 'On track');

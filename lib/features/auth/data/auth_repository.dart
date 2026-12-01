@@ -7,8 +7,19 @@ import '../../../core/network/api_exception.dart';
 import '../domain/app_user.dart';
 
 /// Sign-in contract. The UI never knows whether it talks to the API or the mock.
+/// Password sign-in needs the one-time code next (two-step verification is on).
+class OtpRequiredException implements Exception {
+  const OtpRequiredException(this.challengeId);
+
+  final String challengeId;
+}
+
 abstract interface class AuthRepository {
+  /// Throws [OtpRequiredException] when the account has two-step verification on.
   Future<AuthSession> login({required String identifier, required String password});
+
+  /// Finishes a two-step sign-in with the code sent to the user.
+  Future<AuthSession> verifyLoginOtp({required String challengeId, required String code});
 
   /// Starts signup: the server sends an OTP and answers with its challenge id
   /// (null for the mock, where the demo code 123456 is checked on the device).
@@ -51,7 +62,16 @@ class ApiAuthRepository implements AuthRepository {
   @override
   Future<AuthSession> login({required String identifier, required String password}) async {
     final res = await _api.post('/auth/login', body: {'identifier': identifier, 'password': password}, parse: _map, skipAuth: true);
+    if (res.data['otpRequired'] == true) throw OtpRequiredException(res.data['challengeId'] as String);
     return sessionFrom(res.data);
+  }
+
+  @override
+  Future<AuthSession> verifyLoginOtp({required String challengeId, required String code}) async {
+    final res = await _api.post('/auth/otp/verify', body: {'challengeId': challengeId, 'code': code}, parse: _map, skipAuth: true);
+    final session = res.data['session'];
+    if (session is! Map) throw const ApiException.validation('সেশন পাওয়া যায়নি।');
+    return sessionFrom(session.cast<String, dynamic>());
   }
 
   @override
@@ -144,6 +164,10 @@ class MockAuthRepository implements AuthRepository {
 
   @override
   Future<String?> startRegistration({required String name, required String identifier, required String password, required UserRole role}) async => null;
+
+  @override
+  Future<AuthSession> verifyLoginOtp({required String challengeId, required String code}) =>
+      throw const ApiException.validation('দুই-ধাপ যাচাই শুধু সার্ভার মোডে চলে।');
 
   @override
   Future<AuthSession> completeRegistration({

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/config/env.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -50,7 +51,7 @@ abstract final class NotifStrings {
   static const digest = Tr('প্রতিটার বদলে সাপ্তাহিক ইমেইল সারাংশ', 'Weekly email digest instead of each email');
   static const simulate = Tr('ইন-অ্যাপ নোটিফিকেশন পরীক্ষা (ডেমো)', 'Try an in-app notification (demo)');
   static const simulated = Tr('ডেমো নোটিফিকেশন পাঠানো হয়েছে', 'Demo notification sent');
-  static const emailNote = Tr('ইমেইল ও পুশ শুধু UI — ডেমোতে কিছু পাঠানো হয় না।', 'Email and push are UI only — nothing is sent in the demo.');
+  static Tr get emailNote => Env.useMockApi ? const Tr('ইমেইল ও পুশ শুধু UI — ডেমোতে কিছু পাঠানো হয় না।', 'Email and push are UI only — nothing is sent in the demo.') : const Tr('গুরুত্বপূর্ণ বার্তা (পেমেন্ট, আমন্ত্রণ, রিপোর্ট) ইমেইলেও যায়।', 'Important messages (payments, invitations, reports) also go by email.');
 }
 
 /// Inbox (NTF-05..11): read/unread, mark all, type filter, archive, delete, detail, deep link.
@@ -395,8 +396,8 @@ class NotificationPrefsScreen extends ConsumerWidget {
               ),
             ),
           Text(context.tr(NotifStrings.emailNote), style: context.text.bodySmall),
-          SectionHeader(title: context.tr(NotifStrings.simulate)),
-          Wrap(
+          if (Env.useMockApi) SectionHeader(title: context.tr(NotifStrings.simulate)),
+          if (Env.useMockApi) Wrap(
             spacing: AppSpacing.xs,
             runSpacing: AppSpacing.xs,
             children: [

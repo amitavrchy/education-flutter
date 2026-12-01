@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import '../../core/config/env.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -60,7 +61,7 @@ abstract final class AccStrings {
   static const discount = Tr('ছাড়: ৳{n}', 'Discount: ৳{n}');
   static const pay = Tr('পেমেন্ট করো', 'Pay');
   static const paid = Tr('পেমেন্ট সফল — প্ল্যান চালু হয়েছে (ডেমো)', 'Payment successful — plan active (demo)');
-  static const demoPay = Tr('ডেমো: কোনো আসল টাকা কাটা হয় না। টেস্ট কার্ড 4000 0000 0000 0002 সবসময় ব্যর্থ হয়।', 'Demo: no real money is charged. Test card 4000 0000 0000 0002 always fails.');
+  static Tr get demoPay => Env.useMockApi ? const Tr('ডেমো: কোনো আসল টাকা কাটা হয় না। টেস্ট কার্ড 4000 0000 0000 0002 সবসময় ব্যর্থ হয়।', 'Demo: no real money is charged. Test card 4000 0000 0000 0002 always fails.') : const Tr('bKash/Nagad/Rocket/Upay-এ টাকা পাঠিয়ে ট্রানজেকশন আইডি দিন — অ্যাডমিন যাচাই করলে প্ল্যান চালু হয়।', 'Send money by bKash/Nagad/Rocket/Upay and enter the transaction ID — the plan starts once an admin verifies it.');
   static const sharing = Tr('অভিভাবকের সাথে কী শেয়ার হবে', 'What your guardian can see');
   static const shareProgress = Tr('অগ্রগতি', 'Progress');
   static const shareScores = Tr('পরীক্ষার নম্বর', 'Exam scores');

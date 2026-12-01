@@ -230,6 +230,9 @@ class GuardianController extends Notifier<GuardianState> {
 
   /// API mode: link id → the child's user id, and pending link → verification challenge.
   final Map<String, String> _studentIds = {};
+
+  /// API mode: the server's student id behind a guardian link.
+  String? studentIdOf(String linkId) => _studentIds[linkId];
   final Map<String, String> _challenges = {};
   Future<void>? _refreshing;
 
