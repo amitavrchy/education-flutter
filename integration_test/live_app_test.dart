@@ -11,6 +11,7 @@ import 'package:shikkhaai_mobile/app/app.dart';
 import 'package:shikkhaai_mobile/app/router/app_router.dart';
 import 'package:shikkhaai_mobile/app/router/app_routes.dart';
 import 'package:shikkhaai_mobile/core/network/network_providers.dart';
+import 'package:shikkhaai_mobile/core/notifications/push_messaging.dart';
 import 'package:shikkhaai_mobile/core/storage/local_store.dart';
 import 'package:shikkhaai_mobile/features/auth/application/auth_controller.dart';
 
@@ -36,6 +37,7 @@ void main() {
 
   testWidgets('student: sign in, read the real NCTB book, security, achievements, planner', (t) async {
     await Hive.initFlutter();
+    await PushMessaging.instance.init();
     final store = await HiveLocalStore.open();
     await store.clearAll();
     late ProviderContainer container;

@@ -191,3 +191,9 @@ app icon and store listing, a deployed `API_BASE_URL`, and push notifications (F
 1. Device QA in API mode (`--dart-define=USE_MOCK_API=false`) against a deployed backend.
 2. Translate portal menu labels and role names (X-01); add question image assets (QB-06).
 3. Device QA of voice (Bangla TTS/STT availability varies by phone) and an accessibility pass.
+
+## Session 8 (2026-12-01) — Firebase push
+- Firebase project `sikkhaai-ce776`; `flutterfire configure` → `lib/firebase_options.dart`, `google-services.json`, `GoogleService-Info.plist`.
+- `lib/core/notifications/push_messaging.dart`: API mode only. After sign-in the FCM token is sent to `POST /notifications/devices`; foreground pushes are shown with channel `shikkhaai_updates`; tapping opens the `href` route; sign-out deletes the token.
+- Verified on Pixel 9 emulator: token stored for `u-student-1`.
+- Pending: backend service account key (Firebase console → Service accounts → Generate key → `education-backend/secrets/fcm-service-account.json`, `PUSH_PROVIDER=fcm`).

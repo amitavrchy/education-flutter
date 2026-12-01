@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1084779774293",
+    "project_id": "sikkhaai-ce776",
+    "storage_bucket": "sikkhaai-ce776.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1084779774293:android:3914c3dfb5ee9c67752fdc",
+        "android_client_info": {
+          "package_name": "com.shikkhaai.shikkhaai_mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC_1Xli7kBpuXa8HUYLWS-2mMYooqD5_GQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
