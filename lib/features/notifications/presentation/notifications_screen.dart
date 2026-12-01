@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/router/app_routes.dart';
 import '../../../core/l10n/common_strings.dart';
 import '../../../core/l10n/tr.dart';
+import '../../../core/notifications/study_reminders.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/time_format.dart';
@@ -40,8 +41,8 @@ abstract final class NotifStrings {
   static const channels = Tr('ধরন অনুযায়ী চ্যানেল', 'Channels by type');
   static const pushTitle = Tr('পুশ নোটিফিকেশন', 'Push notifications');
   static const pushAsk = Tr('অনুমতি দাও', 'Allow');
-  static const pushGranted = Tr('এই ডিভাইসে পুশ চালু আছে (সিমুলেটেড)', 'Push is on for this device (simulated)');
-  static const pushDenied = Tr('পুশ বন্ধ — ফোনের সেটিংস থেকে চালু করো (সিমুলেটেড)', 'Push is blocked — enable it in phone settings (simulated)');
+  static const pushGranted = Tr('এই ডিভাইসে নোটিফিকেশন চালু আছে', 'Notifications are on for this device');
+  static const pushDenied = Tr('নোটিফিকেশন বন্ধ — ফোনের সেটিংস থেকে চালু করো', 'Notifications are blocked — enable them in phone settings');
   static const pushUnknown = Tr('পরীক্ষা, রিমাইন্ডার ও মতামত সময়মতো পেতে পুশ চালু করো।', 'Turn on push to get exams, reminders and feedback on time.');
   static const pushDialog = Tr('শিক্ষাAI নোটিফিকেশন পাঠাতে চায়', 'ShikkhaAI would like to send notifications');
   static const allow = Tr('অনুমতি দাও', 'Allow');
@@ -335,6 +336,12 @@ class NotificationPrefsScreen extends ConsumerWidget {
                 ? TextButton(
                     key: const Key('notif.allowPush'),
                     onPressed: () async {
+                      if (!Env.useMockApi) {
+                        // Real OS permission prompt (Android 13+ / iOS).
+                        final granted = await StudyReminders.instance.requestPermission();
+                        await c.setPermission(granted ? PushPermission.granted : PushPermission.denied);
+                        return;
+                      }
                       final ok = await showDialog<bool>(
                         context: context,
                         builder: (ctx) => AlertDialog(

@@ -282,6 +282,10 @@ class RemoteTeacher {
     }, parse: (d) => d);
   }
 
+  /// Notifies the students who have not submitted (in-app + push). Returns how many were reminded.
+  Future<int> remind(String assignmentId) async =>
+      (await _api.post('/staff/assignments/$assignmentId/remind', parse: (d) => ((d as Map?)?['reminded'] as num?)?.toInt() ?? 0)).data;
+
   Future<void> sendFeedback(String studentId, String subjectId, String text, String id) => _api.post('/teacher-feedback', body: {
     'id': id,
     'studentId': studentId,

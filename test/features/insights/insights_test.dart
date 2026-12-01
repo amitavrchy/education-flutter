@@ -18,12 +18,12 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('achievements shows level, badges and missions; leaderboard is labelled demo', (tester) async {
+  testWidgets('achievements shows level, badges and missions; leaderboard is shown', (tester) async {
     await tester.pumpWidget(testApp(const AchievementsScreen(), lang: AppLanguage.en));
     await tester.pumpAndSettle();
     expect(find.textContaining('Level'), findsWidgets);
     expect(find.text('Badges'), findsOneWidget);
-    expect(find.text('Leaderboard (demo)'), findsOneWidget);
+    expect(find.text('Leaderboard'), findsOneWidget);
     expect(find.text("This week's missions"), findsOneWidget);
   });
 

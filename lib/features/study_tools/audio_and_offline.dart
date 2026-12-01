@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/router/app_routes.dart';
+import '../../core/config/env.dart';
 import '../../core/l10n/tr.dart';
 import '../../core/mock/mock_simulator.dart';
 import '../../core/network/api_exception.dart';
@@ -644,7 +645,7 @@ class _OfflineScreenState extends ConsumerState<OfflineScreen> {
         children: [
           Text(context.tr(AudioStrings.offlineHint)),
           const SizedBox(height: AppSpacing.sm),
-          Card(
+          if (Env.useMockApi) Card(
             margin: EdgeInsets.zero,
             child: SwitchListTile(
               key: const Key('offline.toggle'),
@@ -746,7 +747,7 @@ class _OfflineScreenState extends ConsumerState<OfflineScreen> {
                 ),
               ),
             )
-          else if (notes.isNotEmpty)
+          else if (notes.isNotEmpty && Env.useMockApi)
             OutlinedButton.icon(key: const Key('offline.simConflict'), onPressed: () => setState(() => _conflictNoteId = notes.first.id), icon: const Icon(Icons.merge_type), label: Text(context.tr(AudioStrings.simulateConflict))),
         ],
       ),

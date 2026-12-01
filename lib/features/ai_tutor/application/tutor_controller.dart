@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/env.dart';
 import '../../../core/mock/json_collection.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/storage/local_store.dart';
@@ -438,7 +439,7 @@ final tutorProvider = NotifierProvider<TutorController, List<Conversation>>(Tuto
 String conversationMarkdown(Conversation c, {bool includeName = false, String studentName = ''}) {
   final b = StringBuffer('# ${c.title.isEmpty ? 'AI Tutor' : c.title}\n\n');
   for (final m in c.messages) {
-    final who = m.isUser ? (includeName && studentName.isNotEmpty ? studentName : 'Student') : 'AI Tutor (simulated)';
+    final who = m.isUser ? (includeName && studentName.isNotEmpty ? studentName : 'Student') : (Env.useMockApi ? 'AI Tutor (simulated)' : 'AI Tutor');
     b.writeln('**$who:**\n\n${m.text}\n');
   }
   return b.toString();

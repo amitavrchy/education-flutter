@@ -918,7 +918,7 @@ class _PhotoSolverScreenState extends ConsumerState<PhotoSolverScreen> {
             children: [
               FilledButton.icon(onPressed: () => _pick(ImageSource.camera), icon: const Icon(Icons.photo_camera_outlined), label: Text(context.tr(AiToolStrings.camera))),
               OutlinedButton.icon(onPressed: () => _pick(ImageSource.gallery, multi: true), icon: const Icon(Icons.photo_library_outlined), label: Text(context.tr(AiToolStrings.gallery))),
-              OutlinedButton.icon(key: const Key('photo.demo'), onPressed: () => _pick(null), icon: const Icon(Icons.image_outlined), label: Text(context.tr(AiToolStrings.demoImage))),
+              if (Env.useMockApi) OutlinedButton.icon(key: const Key('photo.demo'), onPressed: () => _pick(null), icon: const Icon(Icons.image_outlined), label: Text(context.tr(AiToolStrings.demoImage))),
             ],
           ),
           if (has) ...[
@@ -1443,7 +1443,7 @@ class _HandwritingScreenState extends ConsumerState<HandwritingScreen> {
             children: [
               OutlinedButton.icon(onPressed: () => _add(ImageSource.camera), icon: const Icon(Icons.photo_camera_outlined), label: Text(context.tr(AiToolStrings.camera))),
               OutlinedButton.icon(onPressed: () => _add(ImageSource.gallery), icon: const Icon(Icons.photo_library_outlined), label: Text(context.tr(AiToolStrings.gallery))),
-              OutlinedButton.icon(key: const Key('hw.demo'), onPressed: () => _add(null), icon: const Icon(Icons.add), label: Text(context.tr(AiToolStrings.demoImage))),
+              if (Env.useMockApi) OutlinedButton.icon(key: const Key('hw.demo'), onPressed: () => _add(null), icon: const Icon(Icons.add), label: Text(context.tr(AiToolStrings.demoImage))),
             ],
           ),
           const SizedBox(height: AppSpacing.md),

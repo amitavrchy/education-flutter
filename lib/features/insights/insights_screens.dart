@@ -79,9 +79,9 @@ abstract final class InsightStrings {
   static const goalDays = Tr('দৈনিক লক্ষ্য পূরণ (৩০ দিন)', 'Daily goal met (30 days)');
   static const chapters = Tr('অধ্যায় সম্পন্ন', 'Chapters completed');
   static const chapterReward = Tr('প্রতিটি অধ্যায় শেষ করলে ৩০ XP বোনাস', '30 XP bonus for every chapter you finish');
-  static const leaderboard = Tr('লিডারবোর্ড (ডেমো)', 'Leaderboard (demo)');
+  static const leaderboard = Tr('লিডারবোর্ড', 'Leaderboard');
   static const leaderboardHidden = Tr('সেটিংসে প্রতিযোগিতামূলক অংশ লুকানো আছে।', 'Competitive features are hidden in settings.');
-  static const friends = Tr('বন্ধুর সাথে চ্যালেঞ্জ (ডেমো)', 'Friend challenges (demo)');
+  static const friends = Tr('বন্ধুর সাথে চ্যালেঞ্জ', 'Friend challenges');
   static const newChallenge = Tr('নতুন চ্যালেঞ্জ', 'New challenge');
   static const friend = Tr('বন্ধু', 'Friend');
   static const goal = Tr('লক্ষ্য', 'Goal');

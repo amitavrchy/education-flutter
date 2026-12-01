@@ -65,7 +65,7 @@ abstract final class TStr {
   static const minutes = Tr('সময় (মিনিট)', 'Time (min)');
   static const generator = Tr('AI প্রশ্ন জেনারেটর', 'AI question generator');
   static const generate = Tr('প্রশ্ন তৈরি করো', 'Generate');
-  static const generatedNote = Tr('সিমুলেটেড AI: প্রশ্নগুলো প্রশ্নব্যাংক থেকে বাছাই করা খসড়া — প্রকাশের আগে রিভিউ করুন।', 'Simulated AI: drafts picked from the question bank — review before publishing.');
+  static Tr get generatedNote => Env.useMockApi ? const Tr('সিমুলেটেড AI: প্রশ্নগুলো প্রশ্নব্যাংক থেকে বাছাই করা খসড়া — প্রকাশের আগে রিভিউ করুন।', 'Simulated AI: drafts picked from the question bank — review before publishing.') : const Tr('প্রশ্নব্যাংক থেকে বাছাই করা খসড়া — প্রকাশের আগে রিভিউ করুন।', 'Drafts picked from the question bank — review before publishing.');
   static const sendReview = Tr('রিভিউতে পাঠাও', 'Send to review');
   static const sentReview = Tr('রিভিউ কিউতে পাঠানো হয়েছে', 'Sent to the review queue');
   static const materials = Tr('শিক্ষা উপকরণ', 'Materials');

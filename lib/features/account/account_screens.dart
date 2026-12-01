@@ -52,7 +52,7 @@ abstract final class AccStrings {
   static const cancel = Tr('সাবস্ক্রিপশন বাতিল', 'Cancel subscription');
   static const resume = Tr('বাতিল ফিরিয়ে নাও', 'Keep subscription');
   static const invoices = Tr('পেমেন্ট ইতিহাস', 'Payment history');
-  static const checkout = Tr('পেমেন্ট (সিমুলেটেড)', 'Checkout (simulated)');
+  static Tr get checkout => Env.useMockApi ? const Tr('পেমেন্ট (সিমুলেটেড)', 'Checkout (simulated)') : const Tr('পেমেন্ট', 'Checkout');
   static const method = Tr('পেমেন্ট পদ্ধতি', 'Payment method');
   static const account = Tr('মোবাইল / কার্ড নম্বর', 'Mobile / card number');
   static const coupon = Tr('কুপন কোড', 'Coupon code');
@@ -60,7 +60,7 @@ abstract final class AccStrings {
   static const total = Tr('মোট: ৳{n}', 'Total: ৳{n}');
   static const discount = Tr('ছাড়: ৳{n}', 'Discount: ৳{n}');
   static const pay = Tr('পেমেন্ট করো', 'Pay');
-  static const paid = Tr('পেমেন্ট সফল — প্ল্যান চালু হয়েছে (ডেমো)', 'Payment successful — plan active (demo)');
+  static const paid = Tr('পেমেন্ট সফল — প্ল্যান চালু হয়েছে', 'Payment successful — plan active');
   static Tr get demoPay => Env.useMockApi ? const Tr('ডেমো: কোনো আসল টাকা কাটা হয় না। টেস্ট কার্ড 4000 0000 0000 0002 সবসময় ব্যর্থ হয়।', 'Demo: no real money is charged. Test card 4000 0000 0000 0002 always fails.') : const Tr('bKash/Nagad/Rocket/Upay-এ টাকা পাঠিয়ে ট্রানজেকশন আইডি দিন — অ্যাডমিন যাচাই করলে প্ল্যান চালু হয়।', 'Send money by bKash/Nagad/Rocket/Upay and enter the transaction ID — the plan starts once an admin verifies it.');
   static const sharing = Tr('অভিভাবকের সাথে কী শেয়ার হবে', 'What your guardian can see');
   static const shareProgress = Tr('অগ্রগতি', 'Progress');

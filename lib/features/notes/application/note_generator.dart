@@ -1,3 +1,4 @@
+import '../../../core/config/env.dart';
 import '../../../core/l10n/tr.dart';
 import '../../../mock/seed/tutor_knowledge_seed.dart';
 import '../../ai_tutor/domain/tutor_models.dart';
@@ -14,9 +15,11 @@ class NoteGenerator {
   final List<Question> questions;
   final List<TutorScenario> knowledge;
 
-  String _label(AppLanguage lang) => lang == AppLanguage.bn
-      ? '> 🤖 AI-তৈরি নোট (সিমুলেটেড) — নমুনা জ্ঞানভাণ্ডার থেকে; বইয়ের সাথে মিলিয়ে নাও।'
-      : '> 🤖 AI-generated notes (simulated) — from the sample knowledge base; verify with your book.';
+  String _label(AppLanguage lang) => !Env.useMockApi
+      ? (lang == AppLanguage.bn ? '> 📝 সিলেবাসের টপিক থেকে সাজানো নোট — বইয়ের সাথে মিলিয়ে নাও।' : '> 📝 Notes arranged from the syllabus topics — check them against your book.')
+      : lang == AppLanguage.bn
+          ? '> 🤖 AI-তৈরি নোট (সিমুলেটেড) — নমুনা জ্ঞানভাণ্ডার থেকে; বইয়ের সাথে মিলিয়ে নাও।'
+          : '> 🤖 AI-generated notes (simulated) — from the sample knowledge base; verify with your book.';
 
   ({String title, String body}) fromTopics({
     required String scopeTitle,

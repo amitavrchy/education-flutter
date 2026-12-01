@@ -461,6 +461,9 @@ class TeacherController extends Notifier<TeacherState> {
   /// A student's answer script sent for teacher review (from the handwriting evaluator).
   Future<void> addSubmission(Submission s) => _save(TeacherState(assignments: state.assignments, submissions: [s, ...state.submissions], materials: state.materials, notes: state.notes));
 
+  /// Reminds students who have not submitted [assignmentId]; null when there is no server (mock).
+  Future<int?> remind(String assignmentId) async => _remote?.remind(assignmentId);
+
   /// Grades one student's assignment work (TCH-15, TCH-17).
   Future<void> gradeWork(String assignmentId, String student, double marks, String note) async {
     if (_remote != null) {

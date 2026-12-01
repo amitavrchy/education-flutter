@@ -109,7 +109,8 @@ abstract final class WStr {
   static const grade = Tr('নম্বর দিন', 'Grade');
   static const graded = Tr('নম্বর দেওয়া হয়েছে', 'Graded');
   static const remind = Tr('রিমাইন্ডার পাঠান', 'Send reminder');
-  static const reminded = Tr('যারা জমা দেয়নি তাদের রিমাইন্ডার পাঠানো হয়েছে (ডেমো)', 'Reminder sent to students who have not submitted (demo)');
+  static const reminded = Tr('যারা জমা দেয়নি তাদের রিমাইন্ডার পাঠানো হয়েছে', 'Reminder sent to students who have not submitted');
+  static const remindedN = Tr('{n} জন শিক্ষার্থীকে রিমাইন্ডার পাঠানো হয়েছে', 'Reminder sent to {n} students');
   static const feedback = Tr('মতামত', 'Feedback');
 }
 
@@ -1160,7 +1161,19 @@ class TeacherSubmissionsScreen extends ConsumerWidget {
           if (missing > 0)
             Align(
               alignment: AlignmentDirectional.centerEnd,
-              child: TextButton.icon(onPressed: () => context.showSnack(WStr.reminded), icon: const Icon(Icons.notifications_active_outlined), label: Text(context.tr(WStr.remind))),
+              child: TextButton.icon(onPressed: () async {
+                try {
+                  final n = await ref.read(teacherProvider.notifier).remind(a.id);
+                  if (!context.mounted) return;
+                  if (n == null) {
+                    context.showSnack(WStr.reminded);
+                  } else {
+                    context.showSnack(Tr(WStr.remindedN.bn.replaceAll('{n}', context.n(n)), WStr.remindedN.en.replaceAll('{n}', '$n')));
+                  }
+                } on Object catch (e) {
+                  if (context.mounted) context.showErrorSnack(e);
+                }
+              }, icon: const Icon(Icons.notifications_active_outlined), label: Text(context.tr(WStr.remind))),
             ),
           for (final w in work)
             Card(

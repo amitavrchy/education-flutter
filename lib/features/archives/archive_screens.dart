@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/router/app_routes.dart';
+import '../../core/config/env.dart';
 import '../../core/l10n/tr.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/theme/app_spacing.dart';
@@ -54,7 +55,7 @@ abstract final class ArchiveStrings {
   static const pattern = Tr('প্রশ্নের প্যাটার্ন', 'Exam pattern');
   static const compare = Tr('বছরভিত্তিক তুলনা', 'Compare across years');
   static const institution = Tr('স্কুল-কলেজের প্রশ্ন', 'School & college papers');
-  static const institutionHint = Tr('বিভিন্ন স্কুল-কলেজের পরীক্ষার প্রশ্ন (ডেমো প্রতিষ্ঠান ও নমুনা প্রশ্ন)।', 'Exam papers from schools and colleges (demo institutions and sample questions).');
+  static Tr get institutionHint => !Env.useMockApi ? const Tr('বিভিন্ন স্কুল-কলেজের পরীক্ষার প্রশ্ন।', 'Exam papers from schools and colleges.') : const Tr('বিভিন্ন স্কুল-কলেজের পরীক্ষার প্রশ্ন (ডেমো প্রতিষ্ঠান ও নমুনা প্রশ্ন)।', 'Exam papers from schools and colleges (demo institutions and sample questions).');
   static const searchInstitution = Tr('প্রতিষ্ঠান খুঁজুন', 'Search institutions');
   static const district = Tr('জেলা', 'District');
   static const school = Tr('স্কুল', 'School');
@@ -623,7 +624,7 @@ class _ArchivePaperScreenState extends ConsumerState<ArchivePaperScreen> {
                 ),
               ],
             ),
-            if (!paper.isBoard)
+            if (!paper.isBoard && Env.useMockApi)
               TextButton.icon(
                 onPressed: () => showDialog<void>(
                   context: context,

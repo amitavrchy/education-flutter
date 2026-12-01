@@ -61,6 +61,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('notif.allowDialog')));
     await tester.pumpAndSettle();
-    expect(find.text('Push is on for this device (simulated)'), findsOneWidget);
+    expect(find.text('Notifications are on for this device'), findsOneWidget);
   });
 }
