@@ -1,4 +1,5 @@
 import '../../core/l10n/tr.dart';
+import '../../core/config/env.dart';
 
 abstract final class AvatarStrings {
   static const galleryTitle = Tr('বইয়ের শিক্ষক', 'Book teachers');
@@ -38,7 +39,7 @@ abstract final class AvatarStrings {
     'এই ডিভাইসে কণ্ঠ শনাক্তকরণ নেই বা মাইক্রোফোনের অনুমতি দেওয়া হয়নি। নমুনা প্রশ্ন বেছে নাও বা লিখে প্রশ্ন করো।',
     'Speech recognition is unavailable or the microphone permission was denied. Pick a sample question or type instead.',
   );
-  static const sampleVoiceQuestions = Tr('নমুনা কণ্ঠ প্রশ্ন (ডেমো)', 'Sample voice questions (demo)');
+  static Tr get sampleVoiceQuestions => Env.useMockApi ? const Tr('নমুনা কণ্ঠ প্রশ্ন (ডেমো)', 'Sample voice questions (demo)') : const Tr('নমুনা প্রশ্ন', 'Sample questions');
   static const offline = Tr(
     'অফলাইন — অ্যাভাটার শিক্ষকের জন্য ইন্টারনেট লাগে। ডাউনলোড করা বই পড়তে পারো।',
     'Offline — the avatar teacher needs internet. You can still read downloaded books.',

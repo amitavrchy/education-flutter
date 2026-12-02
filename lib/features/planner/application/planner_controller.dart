@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/notifications/study_reminders.dart';
 import '../../../core/l10n/tr.dart';
 import '../../../core/mock/json_collection.dart';
 import '../../../core/storage/local_store.dart';
@@ -14,6 +16,11 @@ import '../../progress/application/learning_progress_controller.dart';
 import '../../progress/domain/learning_progress.dart';
 import '../../curriculum/data/curriculum_repository.dart';
 import '../domain/study_task.dart';
+import '../../../core/network/network_providers.dart';
+import '../../../core/network/owner_sync.dart';
+import '../../progress/data/remote_progress.dart';
+import '../data/remote_tasks.dart';
+import '../../ai_tools/remote_ai_tools.dart';
 
 /// Deterministic study-plan generator ("AI plan" simulation). Pure, unit-tested.
 ///
@@ -123,10 +130,21 @@ class PlannerController extends Notifier<PlannerState> {
   late JsonCollection<StudyTask> _tasks;
   late LocalStore _store;
   static const _prefsId = 'planner';
+  OwnerSync? _sync;
+  bool _applyingServer = false;
+  Future<void>? _refreshing;
+
+  /// API mode: the web's `planSettings:<studentId>` document (fields the app doesn't edit are kept).
+  String? _settingsKey;
+  Map<String, dynamic> _serverSettings = const {};
 
   @override
   PlannerState build() {
     _store = watchStore(ref);
+    final remote = ref.watch(remoteProgressProvider);
+    _sync = remote == null ? null : OwnerSync(ref.read(apiClientProvider), collection: 'tasks', studentId: remote.studentId);
+    _settingsKey = remote == null ? null : 'planSettings:${remote.studentId}';
+    ref.onDispose(() => _sync?.dispose());
     final profile = ref.read(studentProfileProvider);
     final prefsJson = _store.get('prefs', _prefsId);
     final prefs = prefsJson == null
@@ -138,8 +156,17 @@ class PlannerController extends Notifier<PlannerState> {
       fromJson: StudyTask.fromJson,
       toJson: (t) => t.toJson(),
       idOf: (t) => t.id,
-      seed: () => _seed(prefs),
+      // API mode: the server holds the plan; no generated demo seed.
+      seed: () => _sync == null ? _seed(prefs) : const [],
     );
+    if (_sync != null) {
+      listenSelf((prev, next) {
+        if (prev == null || _applyingServer || identical(prev.tasks, next.tasks)) return;
+        final now = DateTime.now().toUtc().toIso8601String();
+        _sync?.schedule(() => [for (final t in state.tasks) _sync!.merge(t.id, TaskMapper.fields(t), defaults: {'createdAt': now})]);
+      });
+      Future.microtask(refresh);
+    }
     // Anything still scheduled from before today becomes "missed".
     final today = dayOf(DateTime.now());
     final all = _tasks.all();
@@ -147,6 +174,25 @@ class PlannerController extends Notifier<PlannerState> {
     if (missed.isNotEmpty) _tasks.upsertAll(missed);
     final byId = {for (final t in all) t.id: t, for (final t in missed) t.id: t};
     return PlannerState(tasks: byId.values.toList(), prefs: prefs);
+  }
+
+  /// API mode: the server's tasks replace the local copy (single-flight).
+  Future<void> refresh() => _refreshing ??= _refresh().whenComplete(() => _refreshing = null);
+
+  Future<void> _refresh() async {
+    if (_sync == null || !ref.mounted) return;
+    await _pullSettings();
+    try {
+      final tasks = [for (final t in await _sync!.pull()) TaskMapper.fromApi(t)];
+      if (!ref.mounted) return;
+      await _store.clearCollection('planner_tasks');
+      await _tasks.upsertAll(tasks);
+      _applyingServer = true;
+      state = PlannerState(tasks: tasks, prefs: state.prefs);
+      _applyingServer = false;
+    } catch (_) {
+      // Offline: keep the cached plan.
+    }
   }
 
   List<StudyTask> _seed(PlannerPrefs prefs) {
@@ -169,6 +215,36 @@ class PlannerController extends Notifier<PlannerState> {
     return [...seeded, ...generatePlan(subjects: subjects, masteryOf: progress.chapterMastery, prefs: prefs, from: now, days: 7)];
   }
 
+  /// API mode: the AI plans the days from the student's mastery (weak chapters first); null in
+  /// the mock or when the AI is unavailable (the local planner takes over).
+  Future<List<StudyTask>?> _aiPlan(int days) async {
+    final ai = ref.read(remoteAiToolsProvider);
+    if (ai == null) return null;
+    final subjects = _mySubjects();
+    final mastery = ref.read(learningProgressProvider);
+    final weak = [
+      for (final s in subjects)
+        for (final c in s.chapters)
+          if (mastery.chapterMastery(c) < 0.5) c.id,
+    ];
+    try {
+      final raw = await ai.plan(
+        subjectIds: [for (final s in subjects) s.id],
+        weakChapterIds: weak,
+        start: DateTime.now(),
+        days: days,
+        dailyMinutes: state.prefs.dailyMinutes,
+        startMinute: state.prefs.studyTime.startMinute,
+        examDate: state.prefs.examDate,
+        goal: 'Target GPA ${state.prefs.targetGpa}',
+      );
+      final tasks = [for (final j in raw) TaskMapper.fromApi(j)];
+      return tasks.isEmpty ? null : tasks;
+    } on Object {
+      return null;
+    }
+  }
+
   List<Subject> _mySubjects() {
     final profile = ref.read(studentProfileProvider);
     return ref.read(curriculumRepositoryProvider).cachedSubjects.where((s) => s.level == profile.level && s.availableFor(profile.group)).toList();
@@ -187,7 +263,7 @@ class PlannerController extends Notifier<PlannerState> {
     for (final t in stale) {
       await _tasks.remove(t.id);
     }
-    final fresh = generatePlan(subjects: _mySubjects(), masteryOf: ref.read(learningProgressProvider).chapterMastery, prefs: state.prefs, from: DateTime.now(), days: days);
+    final fresh = await _aiPlan(days) ?? generatePlan(subjects: _mySubjects(), masteryOf: ref.read(learningProgressProvider).chapterMastery, prefs: state.prefs, from: DateTime.now(), days: days);
     state = PlannerState(tasks: [...state.tasks.where((t) => !stale.contains(t)), ...fresh], prefs: state.prefs);
     await _tasks.upsertAll(fresh);
     return fresh.length;
@@ -243,9 +319,48 @@ class PlannerController extends Notifier<PlannerState> {
     return moved.length;
   }
 
+  /// Phone notification every day shortly before the study time (or none when reminders are off).
+  Future<void> _syncPhoneReminder(PlannerPrefs prefs) async {
+    final r = StudyReminders.instance;
+    if (!prefs.reminders) return r.cancelDaily();
+    if (!await r.requestPermission()) return;
+    await r.scheduleDaily(startMinute: prefs.studyTime.startMinute, title: 'পড়ার সময় হয়েছে 📚', body: 'আজকের পরিকল্পনা দেখে শুরু করো — ছোট ছোট ধাপে এগোলেই লক্ষ্য পূরণ হবে।');
+  }
+
   Future<void> setPrefs(PlannerPrefs prefs) async {
     state = PlannerState(tasks: state.tasks, prefs: prefs);
+    unawaited(_syncPhoneReminder(prefs));
     await _store.put('prefs', _prefsId, prefs.toJson());
+    if (_settingsKey case final key?) {
+      try {
+        // Merge over the server document so web-only fields (priorities, study days) survive.
+        if (_serverSettings.isEmpty) await _fetchSettings(key);
+        _serverSettings = {..._serverSettings, ...PlanSettingsMapper.toApi(prefs)};
+        await ref.read(apiClientProvider).put('/documents/$key', body: _serverSettings, parse: (d) => d);
+      } catch (_) {
+        // Offline: kept on the device; the next change sends it again.
+      }
+    }
+  }
+
+  Future<Map<String, dynamic>?> _fetchSettings(String key) async {
+    final doc = (await ref.read(apiClientProvider).get('/documents/$key', parse: (d) => d == null ? null : (d as Map).cast<String, dynamic>())).data;
+    if (doc != null) _serverSettings = doc;
+    return doc;
+  }
+
+  Future<void> _pullSettings() async {
+    final key = _settingsKey;
+    if (key == null) return;
+    try {
+      final doc = await _fetchSettings(key);
+      if (doc == null || !ref.mounted) return;
+      final prefs = PlanSettingsMapper.fromApi(doc, state.prefs);
+      state = PlannerState(tasks: state.tasks, prefs: prefs);
+      await _store.put('prefs', _prefsId, prefs.toJson());
+    } catch (_) {
+      // Offline or never saved: keep the device prefs.
+    }
   }
 
   /// Simulated daily reminder: raises an in-app notification for today's first task.
@@ -262,9 +377,34 @@ class PlannerController extends Notifier<PlannerState> {
       body: Tr('$hh:$mm — ${first.title.bn} (${today.length}টি কাজ)', '$hh:$mm — ${first.title.en} (${today.length} tasks)'),
       createdAt: DateTime.now(),
       route: '/planner',
+      audience: 'student',
     ));
+    // Also on the phone's notification shade.
+    unawaited(StudyReminders.instance.showNow('আজকের পড়ার রিমাইন্ডার', '$hh:$mm — ${first.title.bn} (${today.length}টি কাজ)'));
     return true;
   }
 }
 
 final plannerProvider = NotifierProvider<PlannerController, PlannerState>(PlannerController.new);
+
+/// The web's study-plan settings document ↔ [PlannerPrefs].
+abstract final class PlanSettingsMapper {
+  static const _times = {'early_morning': StudyTime.morning};
+
+  static PlannerPrefs fromApi(Map<String, dynamic> j, PlannerPrefs fallback) => PlannerPrefs(
+    examDate: DateTime.tryParse(j['examDate'] as String? ?? '') ?? fallback.examDate,
+    dailyMinutes: (j['dailyMinutes'] as num?)?.round() ?? fallback.dailyMinutes,
+    studyTime: _times[j['preferredTime']] ?? StudyTime.values.where((t) => t.name == j['preferredTime']).firstOrNull ?? fallback.studyTime,
+    targetGpa: (j['targetGpa'] as num?)?.toDouble() ?? fallback.targetGpa,
+    reminders: j['remindersEnabled'] as bool? ?? fallback.reminders,
+  );
+
+  static Map<String, dynamic> toApi(PlannerPrefs p) => {
+    'id': 'settings',
+    'examDate': '${p.examDate.year.toString().padLeft(4, '0')}-${p.examDate.month.toString().padLeft(2, '0')}-${p.examDate.day.toString().padLeft(2, '0')}',
+    'dailyMinutes': p.dailyMinutes,
+    'preferredTime': p.studyTime.name,
+    'targetGpa': p.targetGpa,
+    'remindersEnabled': p.reminders,
+  };
+}

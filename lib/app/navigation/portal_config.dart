@@ -164,12 +164,18 @@ final PortalConfig teacherPortal = PortalConfig(
     _moreTab,
   ],
   menuItems: const [
-    PortalMenuItem(slug: 'assignments', label: 'অ্যাসাইনমেন্ট', icon: Icons.assignment_outlined, route: AppRoutes.teacherAssignments),
-    PortalMenuItem(slug: 'exams', label: 'পরীক্ষা', icon: Icons.quiz_outlined, route: AppRoutes.teacherExams),
-    PortalMenuItem(slug: 'question-generator', label: 'AI প্রশ্ন জেনারেটর', icon: Icons.auto_awesome_outlined, route: AppRoutes.questionGenerator),
-    PortalMenuItem(slug: 'materials', label: 'শিক্ষা উপকরণ', icon: Icons.folder_outlined, route: AppRoutes.teacherMaterials),
-    PortalMenuItem(slug: 'avatars', label: 'অ্যাভাটার শিক্ষক', icon: Icons.co_present_outlined, route: AppRoutes.teacherAvatars),
-    PortalMenuItem(slug: 'analytics', label: 'অ্যানালিটিক্স', icon: Icons.insights_outlined, route: AppRoutes.teacherAnalytics),
+    PortalMenuItem(slug: 'students', label: 'শিক্ষার্থী', icon: Icons.groups_outlined, route: AppRoutes.teacherStudents, group: 'ক্লাস'),
+    PortalMenuItem(slug: 'subjects', label: 'নির্ধারিত বিষয়', icon: Icons.menu_book_outlined, route: AppRoutes.teacherSubjects, group: 'ক্লাস'),
+    PortalMenuItem(slug: 'assignments', label: 'অ্যাসাইনমেন্ট ও জমা', icon: Icons.assignment_outlined, route: AppRoutes.teacherAssignments, group: 'ক্লাস'),
+    PortalMenuItem(slug: 'exams', label: 'পরীক্ষা ও কুইজ', icon: Icons.quiz_outlined, route: AppRoutes.teacherExams, group: 'ক্লাস'),
+    PortalMenuItem(slug: 'materials', label: 'শিক্ষা উপকরণ', icon: Icons.folder_outlined, route: AppRoutes.teacherMaterials, group: 'ক্লাস'),
+    PortalMenuItem(slug: 'review', label: 'কনটেন্ট পর্যালোচনা', icon: Icons.manage_search, route: AppRoutes.teacherReview, group: 'কনটেন্ট'),
+    PortalMenuItem(slug: 'questions', label: 'প্রশ্ন তৈরি ও সম্পাদনা', icon: Icons.edit_note, route: AppRoutes.teacherQuestions, group: 'কনটেন্ট'),
+    PortalMenuItem(slug: 'question-generator', label: 'AI প্রশ্ন জেনারেটর', icon: Icons.auto_awesome_outlined, route: AppRoutes.questionGenerator, group: 'কনটেন্ট'),
+    PortalMenuItem(slug: 'rubrics', label: 'রুব্রিক', icon: Icons.rule, route: AppRoutes.teacherRubrics, group: 'কনটেন্ট'),
+    PortalMenuItem(slug: 'history', label: 'পর্যালোচনার ইতিহাস', icon: Icons.history, route: AppRoutes.teacherHistory, group: 'কনটেন্ট'),
+    PortalMenuItem(slug: 'avatars', label: 'অ্যাভাটার শিক্ষক', icon: Icons.co_present_outlined, route: AppRoutes.teacherAvatars, group: 'কনটেন্ট'),
+    PortalMenuItem(slug: 'analytics', label: 'অ্যানালিটিক্স', icon: Icons.insights_outlined, route: AppRoutes.teacherAnalytics, group: 'বিশ্লেষণ'),
   ],
 );
 
@@ -195,9 +201,15 @@ final PortalConfig parentPortal = PortalConfig(
     _moreTab,
   ],
   menuItems: const [
-    PortalMenuItem(slug: 'reports', label: 'রিপোর্ট', icon: Icons.description_outlined, route: AppRoutes.parentReports),
-    PortalMenuItem(slug: 'results', label: 'ফলাফল', icon: Icons.emoji_events_outlined, route: AppRoutes.parentResults),
-    PortalMenuItem(slug: 'avatar-activity', label: 'অ্যাভাটার শিক্ষকের ব্যবহার', icon: Icons.co_present_outlined, route: AppRoutes.avatarActivity),
+    PortalMenuItem(slug: 'calendar', label: 'স্টাডি ক্যালেন্ডার', icon: Icons.calendar_month_outlined, route: AppRoutes.parentCalendar, group: 'সন্তানের পড়াশোনা'),
+    PortalMenuItem(slug: 'results', label: 'ফলাফল', icon: Icons.emoji_events_outlined, route: AppRoutes.parentResults, group: 'সন্তানের পড়াশোনা'),
+    PortalMenuItem(slug: 'goals', label: 'শেখার লক্ষ্য', icon: Icons.flag_outlined, route: AppRoutes.parentGoals, group: 'সন্তানের পড়াশোনা'),
+    PortalMenuItem(slug: 'feedback', label: 'শিক্ষকের মন্তব্য', icon: Icons.rate_review_outlined, route: AppRoutes.parentFeedback, group: 'সন্তানের পড়াশোনা'),
+    PortalMenuItem(slug: 'reports', label: 'রিপোর্ট', icon: Icons.description_outlined, route: AppRoutes.parentReports, group: 'সন্তানের পড়াশোনা'),
+    PortalMenuItem(slug: 'avatar-activity', label: 'অ্যাভাটার শিক্ষকের ব্যবহার', icon: Icons.co_present_outlined, route: AppRoutes.avatarActivity, group: 'সন্তানের পড়াশোনা'),
+    PortalMenuItem(slug: 'privacy', label: 'গোপনীয়তা', icon: Icons.shield_outlined, route: AppRoutes.parentPrivacy, group: 'অ্যাকাউন্ট'),
+    PortalMenuItem(slug: 'subscription', label: 'সাবস্ক্রিপশন', icon: Icons.workspace_premium_outlined, route: AppRoutes.subscription, group: 'অ্যাকাউন্ট'),
+    PortalMenuItem(slug: 'support', label: 'সাহায্য ও মতামত', icon: Icons.support_agent, route: AppRoutes.support, group: 'অ্যাকাউন্ট'),
   ],
 );
 

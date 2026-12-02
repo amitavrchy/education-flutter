@@ -11,6 +11,12 @@ import '../../question_bank/data/question_repository.dart';
 import '../../question_bank/domain/question.dart';
 import '../domain/note.dart';
 import 'note_generator.dart';
+import '../../../core/network/network_providers.dart';
+import '../../../core/network/owner_sync.dart';
+import '../../progress/data/remote_progress.dart';
+import '../data/remote_notes.dart';
+import '../../ai_tools/remote_ai_tools.dart';
+import '../../../core/network/api_exception.dart';
 
 /// Notes CRUD with autosave history, folders, tags, favourites, linking and generation.
 class NotesController extends Notifier<List<Note>> {
@@ -19,17 +25,50 @@ class NotesController extends Notifier<List<Note>> {
   static const _maxHistory = 10;
   static const _snapshotGap = Duration(minutes: 2);
 
+  OwnerSync? _sync;
+  bool _applyingServer = false;
+  Future<void>? _refreshing;
+
   @override
   List<Note> build() {
+    final remote = ref.watch(remoteProgressProvider);
     _collection = JsonCollection<Note>(
       store: watchStore(ref),
       name: 'notes',
       fromJson: Note.fromJson,
       toJson: (n) => n.toJson(),
       idOf: (n) => n.id,
-      seed: _seed,
+      seed: remote == null ? _seed : () => const [],
     );
+    _sync = remote == null ? null : OwnerSync(ref.read(apiClientProvider), collection: 'notes', studentId: remote.studentId);
+    ref.onDispose(() => _sync?.dispose());
+    if (_sync != null) {
+      // Local edits push the whole note list (debounced); web-only fields are preserved.
+      listenSelf((prev, next) {
+        if (prev == null || _applyingServer || identical(prev, next)) return;
+        _sync?.schedule(() => [for (final n in state) _sync!.merge(n.id, NoteMapper.fields(n), defaults: NoteMapper.defaults(n))]);
+      });
+      Future.microtask(refresh);
+    }
     return _sorted(_collection.all());
+  }
+
+  /// API mode: the server's notes replace the local copy (single-flight).
+  Future<void> refresh() => _refreshing ??= _refresh().whenComplete(() => _refreshing = null);
+
+  Future<void> _refresh() async {
+    if (_sync == null || !ref.mounted) return;
+    try {
+      final notes = [for (final n in await _sync!.pull()) NoteMapper.fromApi(n)];
+      if (!ref.mounted) return;
+      await ref.read(localStoreProvider).clearCollection('notes');
+      await _collection.upsertAll(notes);
+      _applyingServer = true;
+      state = _sorted(notes);
+      _applyingServer = false;
+    } catch (_) {
+      // Offline: keep the cached notes.
+    }
   }
 
   List<Note> _sorted(List<Note> list) => list..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
@@ -143,13 +182,21 @@ class NotesController extends Notifier<List<Note>> {
     await _collection.remove(id);
   }
 
-  // ── Generation (simulated AI) ──
+  // ── Generation (AI service in API mode; the local generator in the mock) ──
+
+  /// API mode: the note written by the AI service (HTML → the app's Markdown); null in the mock.
+  Future<({String title, String body})?> _aiNote(NoteType type, {String? chapterId, String? topicId, String? questionText, String? answerText, String? conversation}) async {
+    final remote = ref.read(remoteAiToolsProvider);
+    if (remote == null) return null;
+    final r = await remote.note(kind: NoteMapper.kindOf(type), chapterId: chapterId, topicId: topicId, questionText: questionText, answerText: answerText, conversation: conversation);
+    return (title: r.title, body: htmlToMarkdown(r.html));
+  }
 
   Future<Note> generateFromChapter(String chapterId, NoteType type, AppLanguage lang) async {
     final repo = ref.read(curriculumRepositoryProvider);
     final ch = repo.findChapter(chapterId)!;
     final topics = [for (final t in ch.chapter.topics) repo.findTopic(t.id)!];
-    final out = generator.fromTopics(scopeTitle: ch.chapter.title.of(lang), topics: topics, type: type, lang: lang);
+    final out = await _aiNote(type, chapterId: chapterId) ?? generator.fromTopics(scopeTitle: ch.chapter.title.of(lang), topics: topics, type: type, lang: lang);
     return create(
       title: out.title,
       body: out.body,
@@ -164,7 +211,7 @@ class NotesController extends Notifier<List<Note>> {
 
   Future<Note> generateFromTopic(String topicId, NoteType type, AppLanguage lang) async {
     final r = ref.read(curriculumRepositoryProvider).findTopic(topicId)!;
-    final out = generator.fromTopics(scopeTitle: r.topic.title.of(lang), topics: [r], type: type, lang: lang);
+    final out = await _aiNote(type, topicId: topicId) ?? generator.fromTopics(scopeTitle: r.topic.title.of(lang), topics: [r], type: type, lang: lang);
     return create(
       title: out.title,
       body: out.body,
@@ -178,7 +225,7 @@ class NotesController extends Notifier<List<Note>> {
   }
 
   Future<Note> generateFromQuestion(Question q, AppLanguage lang) async {
-    final out = generator.fromQuestion(q, lang);
+    final out = await _aiNote(NoteType.importantQuestions, questionText: q.stem.of(lang), answerText: q.answer.of(lang)) ?? generator.fromQuestion(q, lang);
     return create(
       title: out.title,
       body: out.body,
@@ -192,7 +239,7 @@ class NotesController extends Notifier<List<Note>> {
   }
 
   Future<Note> generateFromConversation(Conversation c, AppLanguage lang) async {
-    final out = generator.fromConversation(c, lang);
+    final out = await _aiNote(NoteType.detailed, conversation: [for (final m in c.messages) '${m.role == ChatRole.user ? 'Student' : 'Tutor'}: ${m.text}'].join('\n')) ?? generator.fromConversation(c, lang);
     return create(
       title: out.title,
       body: out.body,
@@ -205,7 +252,15 @@ class NotesController extends Notifier<List<Note>> {
     );
   }
 
-  Future<Note> generateFromUpload(String fileName, int bytes, AppLanguage lang) async {
+  /// API mode: the file's text is read on the server and the AI writes the note from it.
+  Future<Note> generateFromUpload(String fileName, int bytes, AppLanguage lang, {String? path}) async {
+    final remote = ref.read(remoteAiToolsProvider);
+    if (remote != null && path != null) {
+      final text = await remote.documentText(path, fileName);
+      if (text.trim().isEmpty) throw const ApiException(statusCode: 422, code: 'NO_TEXT_FOUND', message: 'ফাইলে পড়ার মতো কোনো লেখা পাওয়া যায়নি।');
+      final r = await remote.noteFromUpload(fileName, text);
+      return create(title: r.title, body: htmlToMarkdown(r.html), source: NoteSource.upload, tags: const ['upload'], aiGenerated: true);
+    }
     final out = generator.fromUpload(fileName, bytes, lang);
     return create(title: out.title, body: out.body, source: NoteSource.upload, tags: const ['upload'], aiGenerated: true);
   }

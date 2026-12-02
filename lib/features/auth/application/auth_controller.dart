@@ -18,7 +18,10 @@ final class AuthUnknown extends AuthState {
 }
 
 final class Unauthenticated extends AuthState {
-  const Unauthenticated();
+  const Unauthenticated({this.expired = false});
+
+  /// Signed out because the session expired (401), not by the user.
+  final bool expired;
 }
 
 final class Authenticated extends AuthState {
@@ -39,37 +42,67 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> _restore() async {
+    // The provider can be disposed before the microtask runs (short-lived reads in tests).
+    if (!ref.mounted) return;
+    final storage = _storage;
     try {
-      final token = await _storage.readAccessToken();
-      final userJson = await _storage.readUserJson();
-      if (state is! AuthUnknown) return;
+      final token = await storage.readAccessToken();
+      final userJson = await storage.readUserJson();
+      if (!ref.mounted || state is! AuthUnknown) return;
       if (token == null || userJson == null) {
         state = const Unauthenticated();
         return;
       }
       state = Authenticated(AppUser.fromJson(jsonDecode(userJson) as Map<String, dynamic>));
     } catch (_) {
-      await _storage.clear();
-      if (state is AuthUnknown) state = const Unauthenticated();
+      await storage.clear();
+      if (ref.mounted && state is AuthUnknown) state = const Unauthenticated();
     }
   }
 
   /// Throws ApiException on failure; the caller shows the message.
   Future<void> login({required String identifier, required String password}) async {
-    final session = await _repository.login(identifier: identifier.trim(), password: password);
-    await _storage.saveSession(
-      accessToken: session.accessToken,
-      refreshToken: session.refreshToken,
-      userJson: jsonEncode(session.user.toJson()),
-    );
+    await _start(await _repository.login(identifier: identifier.trim(), password: password));
+  }
+
+  /// Two-step sign-in: verifies the code sent after the password.
+  Future<void> verifyLoginOtp({required String challengeId, required String code}) async {
+    await _start(await _repository.verifyLoginOtp(challengeId: challengeId, code: code.trim()));
+  }
+
+  Future<void> _start(AuthSession session) async {
+    await _storage.saveSession(accessToken: session.accessToken, refreshToken: session.refreshToken, userJson: jsonEncode(session.user.toJson()));
     state = Authenticated(session.user);
   }
 
-  /// Signs in a freshly registered account (after OTP verification).
-  Future<void> register({required String name, required String identifier, required String password, required UserRole role}) async {
-    final session = await _repository.register(name: name.trim(), identifier: identifier.trim(), password: password, role: role);
-    await _storage.saveSession(accessToken: session.accessToken, refreshToken: session.refreshToken, userJson: jsonEncode(session.user.toJson()));
-    state = Authenticated(session.user);
+  /// Signup step 1: returns the server's OTP challenge id (null in the mock).
+  Future<String?> startRegistration({required String name, required String identifier, required String password, required UserRole role}) =>
+      _repository.startRegistration(name: name.trim(), identifier: identifier.trim(), password: password, role: role);
+
+  /// Signup step 2: verifies the OTP and signs the new account in.
+  Future<void> completeRegistration({
+    required String? challengeId,
+    required String code,
+    required String name,
+    required String identifier,
+    required String password,
+    required UserRole role,
+  }) async {
+    final session = await _repository.completeRegistration(challengeId: challengeId, code: code, name: name.trim(), identifier: identifier.trim(), password: password, role: role);
+    await _start(session);
+  }
+
+  /// Rotates the refresh token; returns the new access token or null when the session is gone.
+  Future<String?> refreshSession() async {
+    final token = await _storage.readRefreshToken();
+    if (token == null || token.isEmpty) return null;
+    try {
+      final session = await _repository.refresh(token);
+      await _start(session);
+      return session.accessToken;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> logout() async {
@@ -85,9 +118,12 @@ class AuthController extends Notifier<AuthState> {
   /// The backend rejected our token: drop the session without calling the API again.
   void onUnauthorized() {
     if (state is! Authenticated) return;
-    state = const Unauthenticated();
+    state = const Unauthenticated(expired: true);
     unawaited(_storage.clear());
   }
+
+  /// Demo tool (AUTH-09): signs in as another mock role without the login form.
+  Future<void> switchDemoRole(UserRole role) async => _start(await _repository.switchRole(role));
 }
 
 final authControllerProvider = NotifierProvider<AuthController, AuthState>(AuthController.new);

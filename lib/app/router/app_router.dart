@@ -23,6 +23,7 @@ import '../../features/search/presentation/search_screen.dart';
 import '../../features/study_tools/audio_and_offline.dart';
 import '../../features/study_tools/english_and_labs.dart';
 import '../../features/teacher/teacher_screens.dart';
+import '../../features/teacher/teacher_workflow_screens.dart';
 import '../../features/curriculum/presentation/chapter_detail_screen.dart';
 import '../../features/curriculum/presentation/subject_detail_screen.dart';
 import '../../features/curriculum/presentation/topic_screen.dart';
@@ -142,7 +143,11 @@ StatefulShellRoute _portalRoute(PortalConfig config) {
 
 /// Full-screen routes pushed above the tab shell (focused flows and secondary modules).
 List<RouteBase> _moduleRoutes() => [
-  GoRoute(path: AppRoutes.notifications, builder: (context, state) => const NotificationsScreen()),
+  GoRoute(
+    path: AppRoutes.notifications,
+    builder: (context, state) => const NotificationsScreen(),
+    routes: [GoRoute(path: 'preferences', builder: (context, state) => const NotificationPrefsScreen())],
+  ),
   GoRoute(path: AppRoutes.settings, builder: (context, state) => const SettingsScreen()),
   GoRoute(path: AppRoutes.search, builder: (context, state) => const SearchScreen()),
   GoRoute(path: AppRoutes.profile, builder: (context, state) => const ProfileScreen()),
@@ -194,8 +199,18 @@ List<RouteBase> _moduleRoutes() => [
   GoRoute(path: AppRoutes.questionGenerator, builder: (context, state) => const QuestionGeneratorScreen()),
   GoRoute(path: AppRoutes.teacherMaterials, builder: (context, state) => const TeacherMaterialsScreen()),
   GoRoute(path: AppRoutes.teacherAnalytics, builder: (context, state) => const TeacherAnalyticsScreen()),
+  GoRoute(path: AppRoutes.teacherReview, builder: (context, state) => const TeacherReviewScreen()),
+  GoRoute(path: AppRoutes.teacherHistory, builder: (context, state) => const TeacherHistoryScreen()),
+  GoRoute(path: AppRoutes.teacherQuestions, builder: (context, state) => const TeacherQuestionsScreen()),
+  GoRoute(path: AppRoutes.teacherRubrics, builder: (context, state) => const TeacherRubricsScreen()),
+  GoRoute(path: AppRoutes.teacherSubjects, builder: (context, state) => const TeacherSubjectsScreen()),
+  GoRoute(path: AppRoutes.teacherStudents, builder: (context, state) => const TeacherStudentsScreen()),
   GoRoute(path: AppRoutes.parentReports, builder: (context, state) => const ParentReportsScreen()),
   GoRoute(path: AppRoutes.parentResults, builder: (context, state) => const ParentResultsScreen()),
+  GoRoute(path: AppRoutes.parentCalendar, builder: (context, state) => const ParentCalendarScreen()),
+  GoRoute(path: AppRoutes.parentFeedback, builder: (context, state) => const ParentFeedbackScreen()),
+  GoRoute(path: AppRoutes.parentGoals, builder: (context, state) => const ParentGoalsScreen()),
+  GoRoute(path: AppRoutes.parentPrivacy, builder: (context, state) => const ParentPrivacyScreen()),
   GoRoute(
     path: AppRoutes.library,
     builder: (context, state) => const LibraryScreen(),
@@ -255,6 +270,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: AppRoutes.forgotPassword, builder: (context, state) => const ForgotPasswordScreen()),
       GoRoute(path: AppRoutes.resetPassword, builder: (context, state) => const ResetPasswordScreen()),
       GoRoute(path: AppRoutes.onboarding, builder: (context, state) => const OnboardingScreen()),
+      GoRoute(path: AppRoutes.consent, builder: (context, state) => const ConsentScreen()),
+      GoRoute(path: AppRoutes.sessionExpired, builder: (context, state) => const SessionExpiredScreen()),
       ..._moduleRoutes(),
       for (final portal in mobilePortals) _portalRoute(portal),
     ],

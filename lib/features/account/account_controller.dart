@@ -1,9 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'remote_account.dart';
 
+import '../../core/config/env.dart';
 import '../../core/l10n/tr.dart';
 import '../../core/mock/mock_simulator.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/network/network_providers.dart';
 import '../../core/storage/local_store.dart';
+import 'remote_billing.dart';
+import '../profile/application/student_profile_controller.dart';
 
 enum PlanCode { free, pro, family }
 
@@ -170,7 +175,22 @@ class AccountController extends Notifier<AccountState> {
   AccountState build() {
     _store = watchStore(ref);
     final doc = _store.get(_col, _id);
+    if (_billing != null) Future.microtask(refreshBilling);
     return doc == null ? const AccountState() : AccountState.fromJson(doc);
+  }
+
+  RemoteBilling? get _billing => ref.read(remoteBillingProvider);
+
+  /// API mode: pulls the subscription and payments from the server.
+  Future<void> refreshBilling() async {
+    final billing = _billing;
+    if (billing == null || !ref.mounted) return;
+    try {
+      final me = await billing.me();
+      if (ref.mounted) await _save(RemoteBilling.apply(state, me));
+    } catch (_) {
+      // Offline or signed out: keep the cached plan.
+    }
   }
 
   Future<void> _save(AccountState s) async {
@@ -188,7 +208,23 @@ class AccountController extends Notifier<AccountState> {
   }
 
   /// Simulated checkout. Card 4000 0000 0000 0002 always declines (test card).
-  Future<Invoice> checkout({required PlanCode plan, required bool yearly, required String method, required String account, Coupon? coupon}) => _sim.run(() async {
+  Future<Invoice> checkout({required PlanCode plan, required bool yearly, required String method, required String account, Coupon? coupon}) async {
+    final billing = _billing;
+    if (billing == null) return _mockCheckout(plan: plan, yearly: yearly, method: method, account: account, coupon: coupon);
+    final status = await billing.checkout(plan: plan, yearly: yearly, method: method, account: account, coupon: coupon?.code);
+    if (status == 'failed') throw const ApiException(statusCode: 402, code: 'PAYMENT_DECLINED', message: 'পেমেন্ট প্রত্যাখ্যাত হয়েছে।');
+    await refreshBilling();
+    return state.invoices.firstOrNull ?? Invoice('pending', plan, yearly, 0, method, DateTime.now());
+  }
+
+  /// API mode: submits a manual wallet payment for an admin to verify; the plan changes after that.
+  Future<Map<String, dynamic>> submitManualPayment({required PlanCode plan, required bool yearly, required String method, required String sender, required String transactionId, Coupon? coupon}) async {
+    final payment = await _billing!.submitManual(plan: plan, yearly: yearly, method: method, sender: sender, transactionId: transactionId, coupon: coupon?.code);
+    ref.invalidate(awaitingPaymentProvider);
+    return payment;
+  }
+
+  Future<Invoice> _mockCheckout({required PlanCode plan, required bool yearly, required String method, required String account, Coupon? coupon}) => _sim.run(() async {
     if (account.replaceAll(' ', '') == '4000000000000002') {
       throw const ApiException(statusCode: 402, code: 'PAYMENT_DECLINED', message: 'পেমেন্ট প্রত্যাখ্যাত হয়েছে (টেস্ট কার্ড)।');
     }
@@ -206,11 +242,30 @@ class AccountController extends Notifier<AccountState> {
     return inv;
   }, latencyFactor: 2);
 
-  Future<void> cancel() => _save(state.copyWith(cancelAtPeriodEnd: true));
+  Future<void> cancel() async {
+    await _billing?.cancel();
+    await _save(state.copyWith(cancelAtPeriodEnd: true));
+  }
 
-  Future<void> resume() => _save(state.copyWith(cancelAtPeriodEnd: false));
+  Future<void> resume() async {
+    await _billing?.resume();
+    await _save(state.copyWith(cancelAtPeriodEnd: false));
+  }
 
-  Future<void> setPrivacy(String key, bool value) => _save(state.copyWith(privacy: {...state.privacy, key: value}));
+  Future<void> setPrivacy(String key, bool value) async {
+    await _save(state.copyWith(privacy: {...state.privacy, key: value}));
+    try {
+      await ref.read(studentProfileProvider.notifier).syncPrivacy(key, value);
+    } catch (_) {
+      // Kept on the device; the next refresh shows the server's choice.
+    }
+  }
+
+  /// API mode: the server profile's privacy choices (only the keys the server knows).
+  Future<void> applyServerPrivacy(Map<String, bool> server) async {
+    if (server.isEmpty) return;
+    await _save(state.copyWith(privacy: {...state.privacy, ...server}));
+  }
 
   Future<void> setRetention(int months) => _save(state.copyWith(retentionMonths: months));
 
@@ -220,11 +275,29 @@ class AccountController extends Notifier<AccountState> {
 
   Future<void> cancelDeletion() => _save(state.copyWith(deletionRequestedAt: () => null));
 
+  /// API mode also sends it to the support team (they are notified); the device keeps a copy.
   Future<SupportTicket> submitTicket(String topic, String message) => _sim.run(() async {
+    final remote = ref.read(remoteAccountProvider);
+    if (remote != null) {
+      final text = message.trim().isEmpty ? topic : message.trim();
+      await remote.openTicket(topic, text.length > 80 ? '${text.substring(0, 80)}…' : text, text);
+    }
     final t = SupportTicket('T-${DateTime.now().millisecondsSinceEpoch % 100000}', topic, message.trim(), DateTime.now());
     await _save(state.copyWith(tickets: [t, ...state.tickets]));
     return t;
   });
 }
+
+/// Server billing in API mode; null with the mock.
+final remoteBillingProvider = Provider<RemoteBilling?>((ref) => Env.useMockApi ? null : RemoteBilling(ref.watch(apiClientProvider)));
+
+/// API mode: wallet numbers for manual payments (empty with the mock).
+final walletNumbersProvider = FutureProvider<List<WalletNumber>>((ref) async => await ref.watch(remoteBillingProvider)?.walletNumbers() ?? const []);
+
+/// API mode: the payment waiting for admin verification, if any.
+final awaitingPaymentProvider = FutureProvider<Map<String, dynamic>?>((ref) async {
+  final billing = ref.watch(remoteBillingProvider);
+  return billing == null ? null : RemoteBilling.awaitingVerification(await billing.me());
+});
 
 final accountProvider = NotifierProvider<AccountController, AccountState>(AccountController.new);

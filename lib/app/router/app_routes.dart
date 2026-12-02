@@ -10,10 +10,13 @@ abstract final class AppRoutes {
   static const String verifyOtp = '/verify-otp';
   static const String forgotPassword = '/forgot-password';
   static const String resetPassword = '/reset-password';
+  static const String sessionExpired = '/session-expired';
+  static const String consent = '/consent';
 
   /// Screens a signed-out visitor may open.
-  static const Set<String> publicRoutes = {login, welcome, register, verifyOtp, forgotPassword, resetPassword};
+  static const Set<String> publicRoutes = {login, welcome, register, verifyOtp, forgotPassword, resetPassword, sessionExpired};
   static const String notifications = '/notifications';
+  static const String notificationPrefs = '/notifications/preferences';
   static const String settings = '/settings';
   static const String search = '/search';
   static const String profile = '/profile';
@@ -97,6 +100,16 @@ abstract final class AppRoutes {
   static const String questionGenerator = '/question-generator';
   static const String teacherMaterials = '/teacher-materials';
   static const String teacherAnalytics = '/teacher-analytics';
+  static const String teacherReview = '/teacher-review';
+  static const String teacherHistory = '/teacher-history';
+  static const String teacherQuestions = '/teacher-questions';
+  static const String teacherRubrics = '/teacher-rubrics';
+  static const String teacherSubjects = '/teacher-subjects';
+  static const String teacherStudents = '/teacher-students';
   static const String parentReports = '/parent-reports';
   static const String parentResults = '/parent-results';
+  static const String parentCalendar = '/parent-calendar';
+  static const String parentFeedback = '/parent-feedback';
+  static const String parentGoals = '/parent-goals';
+  static const String parentPrivacy = '/parent-privacy';
 }

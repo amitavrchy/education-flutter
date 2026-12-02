@@ -14,6 +14,11 @@ import '../../question_bank/application/practice_controller.dart';
 import '../../question_bank/data/question_repository.dart';
 import '../../question_bank/domain/question.dart';
 import '../domain/flashcard.dart';
+import '../../../core/network/network_providers.dart';
+import '../../../core/network/owner_sync.dart';
+import '../../ai_tools/remote_ai_tools.dart';
+import '../../progress/data/remote_progress.dart';
+import '../data/remote_flashcards.dart';
 
 @immutable
 class FlashcardState {
@@ -35,14 +40,59 @@ class FlashcardsController extends Notifier<FlashcardState> {
   late JsonCollection<Deck> _decks;
   late JsonCollection<Flashcard> _cards;
 
+  OwnerSync? _deckSync;
+  OwnerSync? _cardSync;
+  bool _applyingServer = false;
+
   @override
   FlashcardState build() {
     final store = watchStore(ref);
-    final seed = _seed();
+    final remote = ref.watch(remoteProgressProvider);
+    final seed = remote == null ? _seed() : (decks: <Deck>[], cards: <Flashcard>[]);
     _decks = JsonCollection<Deck>(store: store, name: 'fc_decks', fromJson: Deck.fromJson, toJson: (d) => d.toJson(), idOf: (d) => d.id, seed: () => seed.decks);
     _cards = JsonCollection<Flashcard>(store: store, name: 'fc_cards', fromJson: Flashcard.fromJson, toJson: (c) => c.toJson(), idOf: (c) => c.id, seed: () => seed.cards);
+    _deckSync = remote == null ? null : OwnerSync(ref.read(apiClientProvider), collection: 'decks', studentId: remote.studentId);
+    _cardSync = remote == null ? null : OwnerSync(ref.read(apiClientProvider), collection: 'cards', studentId: remote.studentId);
+    ref.onDispose(() {
+      _deckSync?.dispose();
+      _cardSync?.dispose();
+    });
+    if (remote != null) {
+      // Any local change is pushed (debounced) as the whole deck and card lists.
+      listenSelf((prev, next) {
+        if (prev == null || _applyingServer) return;
+        if (!identical(prev.decks, next.decks)) _deckSync?.schedule(() => [for (final d in state.decks) _deckSync!.merge(d.id, FlashcardMapper.deckFields(d), defaults: FlashcardMapper.deckDefaults)]);
+        if (!identical(prev.cards, next.cards)) _cardSync?.schedule(() => [for (final c in state.cards) _cardSync!.merge(c.id, FlashcardMapper.cardFields(c))]);
+      });
+      Future.microtask(refresh);
+    }
     final decks = _decks.all()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return FlashcardState(decks: decks, cards: _cards.all());
+  }
+
+  /// API mode: the server's decks and cards replace the local copy.
+  Future<void>? _refreshing;
+
+  /// One refresh at a time; concurrent callers share it.
+  Future<void> refresh() => _refreshing ??= _refresh().whenComplete(() => _refreshing = null);
+
+  Future<void> _refresh() async {
+    if (_deckSync == null || _cardSync == null || !ref.mounted) return;
+    try {
+      final decks = [for (final d in await _deckSync!.pull()) FlashcardMapper.deckFrom(d)];
+      final cards = [for (final c in await _cardSync!.pull()) FlashcardMapper.cardFrom(c)];
+      if (!ref.mounted) return;
+      final store = ref.read(localStoreProvider);
+      await store.clearCollection('fc_decks');
+      await store.clearCollection('fc_cards');
+      await _decks.upsertAll(decks);
+      await _cards.upsertAll(cards);
+      _applyingServer = true;
+      state = FlashcardState(decks: decks..sort((a, b) => b.createdAt.compareTo(a.createdAt)), cards: cards);
+      _applyingServer = false;
+    } catch (_) {
+      // Offline: keep the cached decks.
+    }
   }
 
   String _id(String p) => '$p-${DateTime.now().microsecondsSinceEpoch}';
@@ -184,19 +234,34 @@ class FlashcardsController extends Notifier<FlashcardState> {
 
   Future<Deck?> generateFromChapter(String chapterId, AppLanguage lang) async {
     final ch = ref.read(curriculumRepositoryProvider).findChapter(chapterId);
-    final cards = cardsForChapter(chapterId, lang);
+    // API mode: the AI service writes the cards from the chapter's textbook passages.
+    final remote = ref.read(remoteAiToolsProvider);
+    final cards = remote != null ? [for (final c in await remote.flashcards(chapterId)) (c.front, c.back)] : cardsForChapter(chapterId, lang);
     if (ch == null || cards.isEmpty) return null;
     return createDeck(ch.chapter.title.of(lang), source: DeckSource.chapter, subjectId: ch.subject.id, chapterId: chapterId, cards: cards, ai: true);
   }
 
+  /// API mode: the AI writes the cards from the student's material; null when it is unavailable.
+  Future<List<(String, String)>?> _aiCards(String text, String title) async {
+    final remote = ref.read(remoteAiToolsProvider);
+    if (remote == null || text.trim().length < 40) return null;
+    try {
+      final cards = await remote.flashcardsFromText(text, title: title);
+      return [for (final c in cards) if (c.front.isNotEmpty && c.back.isNotEmpty) (c.front, c.back)];
+    } on Object {
+      return null;
+    }
+  }
+
   Future<Deck?> generateFromNote(Note n) async {
-    final cards = cardsFromMarkdown(n.body);
+    final cards = await _aiCards(n.body, n.title) ?? cardsFromMarkdown(n.body);
     if (cards.isEmpty) return null;
-    return createDeck(n.title.isEmpty ? 'Note' : n.title, source: DeckSource.notes, subjectId: n.subjectId, chapterId: n.chapterId, cards: cards);
+    return createDeck(n.title.isEmpty ? 'Note' : n.title, source: DeckSource.notes, subjectId: n.subjectId, chapterId: n.chapterId, cards: cards, ai: ref.read(remoteAiToolsProvider) != null);
   }
 
   Future<Deck?> generateFromConversation(Conversation c, AppLanguage lang) async {
-    final cards = cardsFromConversation(c, lang);
+    final transcript = [for (final m in c.messages) m.text].join('\n\n');
+    final cards = await _aiCards(transcript, c.title) ?? cardsFromConversation(c, lang);
     if (cards.isEmpty) return null;
     return createDeck(c.title.isEmpty ? 'AI chat' : c.title, source: DeckSource.conversation, subjectId: c.context.subjectId, cards: cards, ai: true);
   }

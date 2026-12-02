@@ -24,7 +24,7 @@ enum NoteSource {
   topic(Tr('টপিক থেকে', 'From a topic')),
   question(Tr('প্রশ্ন থেকে', 'From a question')),
   conversation(Tr('AI কথোপকথন থেকে', 'From an AI chat')),
-  upload(Tr('আপলোড থেকে (সিমুলেটেড)', 'From an upload (simulated)'));
+  upload(Tr('আপলোড করা ফাইল থেকে', 'From an uploaded file'));
 
   const NoteSource(this.label);
 

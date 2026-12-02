@@ -174,7 +174,7 @@ class _NoteCard extends ConsumerWidget {
                   Pill(context.tr(n.type.label)),
                   if (n.folder != null) Pill(n.folder!, icon: Icons.folder_outlined),
                   for (final t in n.tags) Pill('#$t', tone: Tone.info),
-                  if (n.aiGenerated) const DemoBadge(label: NotesStrings.aiLabel),
+                  if (n.aiGenerated) DemoBadge(label: NotesStrings.aiLabel),
                   Pill(context.tr(NotesStrings.updated.fill({'t': relativeTime(n.updatedAt, context.lang)}))),
                 ],
               ),
@@ -232,10 +232,10 @@ class _GenerateSheetState extends ConsumerState<_GenerateSheet> {
         case _From.topic:
           if (_topicId != null) n = await ctl.generateFromTopic(_topicId!, _type, lang);
         case _From.upload:
-          final result = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['pdf', 'png', 'jpg', 'jpeg', 'txt']);
+          final result = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['pdf', 'png', 'jpg', 'jpeg', 'txt', 'docx']);
           final file = result.firstOrNull;
           if (file == null) break;
-          if (!const ['pdf', 'png', 'jpg', 'jpeg', 'txt'].contains(file.extension?.toLowerCase())) {
+          if (!const ['pdf', 'png', 'jpg', 'jpeg', 'txt', 'docx'].contains(file.extension?.toLowerCase())) {
             if (mounted) context.showSnack(NotesStrings.unsupported);
             break;
           }
@@ -244,7 +244,7 @@ class _GenerateSheetState extends ConsumerState<_GenerateSheet> {
             if (mounted) context.showSnack(NotesStrings.tooLarge);
             break;
           }
-          n = await ctl.generateFromUpload(file.name, size, lang);
+          n = await ctl.generateFromUpload(file.name, size, lang, path: file.path);
       }
       if (mounted && n != null) Navigator.pop(context, n.id);
     } finally {

@@ -1,4 +1,5 @@
 import '../../core/l10n/tr.dart';
+import '../../core/config/env.dart';
 
 abstract final class PlanStrings {
   static const planner = Tr('স্টাডি প্ল্যানার', 'Study planner');
@@ -12,7 +13,7 @@ abstract final class PlanStrings {
   static const minutesOf = Tr('{a}/{b} মিনিট', '{a}/{b} min');
   static const targetGpa = Tr('লক্ষ্য GPA', 'Target GPA');
   static const generate = Tr('AI দিয়ে পরিকল্পনা', 'Generate plan');
-  static const generated = Tr('{n}টি কাজসহ নতুন পরিকল্পনা তৈরি (সিমুলেটেড)', 'New plan with {n} tasks (simulated)');
+  static Tr get generated => Env.useMockApi ? const Tr('{n}টি কাজসহ নতুন পরিকল্পনা তৈরি (সিমুলেটেড)', 'New plan with {n} tasks (simulated)') : const Tr('AI {n}টি কাজসহ নতুন পরিকল্পনা করেছে', 'The AI made a new plan with {n} tasks');
   static const generateConfirm = Tr('ভবিষ্যতের স্বয়ংক্রিয় কাজগুলো নতুন করে সাজানো হবে। নিজের যোগ করা কাজ থাকবে।', 'Future auto-generated tasks will be replaced. Tasks you added stay.');
   static const addTask = Tr('কাজ যোগ করো', 'Add task');
   static const editTask = Tr('কাজ সম্পাদনা', 'Edit task');
@@ -32,6 +33,7 @@ abstract final class PlanStrings {
   static const missed = Tr('বাদ পড়েছে', 'Missed');
   static const done = Tr('সম্পন্ন', 'Done');
   static const scheduled = Tr('নির্ধারিত', 'Scheduled');
+  static const nothing = Tr('এই তালিকায় কোনো কাজ নেই', 'No tasks in this list');
   static const missedBanner = Tr('{n}টি কাজ বাদ পড়েছে', '{n} missed tasks');
   static const rescheduleMissed = Tr('সামনের দিনে সরাও', 'Move to upcoming days');
   static const movedMissed = Tr('{n}টি কাজ সামনে সরানো হয়েছে', 'Moved {n} tasks forward');
@@ -54,7 +56,7 @@ abstract final class PlanStrings {
   static const dailyMinutes = Tr('দৈনিক পড়ার সময়', 'Daily study time');
   static const preferredTime = Tr('পছন্দের সময়', 'Preferred time');
   static const dailyReminders = Tr('দৈনিক রিমাইন্ডার', 'Daily reminders');
-  static const sendReminder = Tr('আজকের রিমাইন্ডার পাঠাও (ডেমো)', 'Send today’s reminder (demo)');
+  static Tr get sendReminder => Env.useMockApi ? const Tr('আজকের রিমাইন্ডার পাঠাও (ডেমো)', 'Send today’s reminder (demo)') : const Tr('আজকের রিমাইন্ডার দেখাও', 'Show today’s reminder');
   static const reminderSent = Tr('রিমাইন্ডার নোটিফিকেশনে যোগ হয়েছে', 'Reminder added to notifications');
   static const noReminder = Tr('আজ রিমাইন্ডার দেওয়ার মতো কাজ নেই', 'No tasks to remind about today');
   static const deleteTask = Tr('কাজ মুছবে?', 'Delete task?');

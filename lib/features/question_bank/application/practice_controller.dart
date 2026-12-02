@@ -4,8 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/mock/json_collection.dart';
+import '../../../core/network/network_providers.dart';
+import '../../../core/network/owner_sync.dart';
 import '../../../core/storage/local_store.dart';
 import '../../progress/application/learning_progress_controller.dart';
+import '../../progress/data/remote_progress.dart';
 import '../data/question_repository.dart';
 import '../domain/question.dart';
 
@@ -54,6 +57,16 @@ class PracticeSet {
       PracticeSet(id: id, name: name ?? this.name, questionIds: questionIds ?? this.questionIds, createdAt: createdAt);
 
   Map<String, dynamic> toJson() => {'id': id, 'name': name, 'questionIds': questionIds, 'createdAt': createdAt.toIso8601String()};
+
+  /// The web's `practiceSets` record (its `kind` and `updatedAt` are kept by the merge).
+  factory PracticeSet.fromApi(Map<String, dynamic> j) => PracticeSet(
+    id: j['id'] as String,
+    name: j['name'] as String? ?? '',
+    questionIds: [for (final q in j['questionIds'] as List? ?? const []) q as String],
+    createdAt: DateTime.tryParse(j['createdAt'] as String? ?? '')?.toLocal() ?? DateTime.now(),
+  );
+
+  Map<String, dynamic> apiFields() => {'name': name, 'questionIds': questionIds, 'createdAt': createdAt.toUtc().toIso8601String()};
 }
 
 @immutable
@@ -92,9 +105,24 @@ class PracticeController extends Notifier<PracticeState> {
 
   static const _bookmarkCollection = 'bookmarks';
 
+  /// API mode: personal sets sync with the web's `practiceSets`.
+  OwnerSync? _setSync;
+  bool _setsLoaded = false;
+  bool _applyingServer = false;
+
   @override
   PracticeState build() {
     _store = watchStore(ref);
+    final remote = ref.watch(remoteProgressProvider);
+    _setSync = remote == null ? null : OwnerSync(ref.read(apiClientProvider), collection: 'practice-sets', studentId: remote.studentId);
+    _setsLoaded = false;
+    ref.onDispose(() => _setSync?.dispose());
+    if (_setSync != null) {
+      listenSelf((prev, next) {
+        if (prev == null || _applyingServer || !_setsLoaded || identical(prev.sets, next.sets)) return;
+        _setSync?.schedule(_setRecords);
+      });
+    }
     _attempts = JsonCollection<QuestionAttempt>(
       store: _store,
       name: 'question_attempts',
@@ -120,12 +148,46 @@ class PracticeController extends Notifier<PracticeState> {
     final added = next.add(questionId);
     if (!added) next.remove(questionId);
     state = PracticeState(bookmarks: next, attempts: state.attempts, sets: state.sets);
+    final remote = ref.read(remoteProgressProvider);
     if (added) {
-      await _store.put(_bookmarkCollection, questionId, {'questionId': questionId, 'at': DateTime.now().toIso8601String()});
+      var serverId = _store.get(_bookmarkCollection, questionId)?['serverId'] as String?;
+      if (remote != null) {
+        final stem = ref.read(questionRepositoryProvider).cached.where((q) => q.id == questionId).firstOrNull?.stem.bn ?? questionId;
+        try {
+          serverId = await remote.addBookmark(questionId, title: stem.length > 80 ? '${stem.substring(0, 80)}…' : stem);
+        } catch (_) {
+          // Offline: kept locally, pushed on the next sync.
+        }
+      }
+      await _store.put(_bookmarkCollection, questionId, {'questionId': questionId, 'at': DateTime.now().toIso8601String(), 'serverId': ?serverId});
     } else {
+      final serverId = _store.get(_bookmarkCollection, questionId)?['serverId'] as String?;
       await _store.delete(_bookmarkCollection, questionId);
+      if (remote != null && serverId != null) {
+        try {
+          await remote.removeBookmark(serverId);
+        } catch (_) {}
+      }
     }
     return added;
+  }
+
+  /// API mode: server question bookmarks replace the local set; local-only ones are pushed.
+  Future<void> syncBookmarks() async {
+    final remote = ref.read(remoteProgressProvider);
+    if (remote == null) return;
+    try {
+      final server = await remote.questionBookmarks();
+      for (final b in _store.all(_bookmarkCollection)) {
+        final qid = b['questionId'] as String;
+        if (b['serverId'] == null && !server.containsKey(qid)) server[qid] = await remote.addBookmark(qid, title: qid);
+      }
+      await _store.clearCollection(_bookmarkCollection);
+      await _store.putAll(_bookmarkCollection, {for (final e in server.entries) e.key: {'questionId': e.key, 'serverId': e.value, 'at': DateTime.now().toIso8601String()}});
+      if (ref.mounted) state = PracticeState(bookmarks: server.keys.toSet(), attempts: state.attempts, sets: state.sets);
+    } catch (_) {
+      // Offline: keep the local bookmarks.
+    }
   }
 
   Future<void> recordAttempt(Question q, {required bool correct, String context = 'practice'}) async {
@@ -134,6 +196,53 @@ class PracticeController extends Notifier<PracticeState> {
     state = PracticeState(bookmarks: state.bookmarks, attempts: [attempt, ...state.attempts], sets: state.sets);
     await _attempts.upsert(attempt);
     await ref.read(learningProgressProvider.notifier).recordAnswer(q.topicId, correct: correct);
+    final remote = ref.read(remoteProgressProvider);
+    if (remote != null) {
+      try {
+        await remote.recordAttempt(q.id, correct: correct, context: context);
+      } catch (_) {
+        // Offline: the local attempt stays; the next refresh reconciles.
+      }
+    }
+  }
+
+  List<Map<String, dynamic>> _setRecords() {
+    final now = DateTime.now().toUtc().toIso8601String();
+    return [for (final s in state.sets) {..._setSync!.merge(s.id, s.apiFields(), defaults: {'kind': 'manual'}), 'updatedAt': now}];
+  }
+
+  /// API mode: the server's sets replace the local ones; sets made offline are added and pushed.
+  Future<void> syncSets() async {
+    final sync = _setSync;
+    if (sync == null) return;
+    try {
+      final server = [for (final r in await sync.pull()) PracticeSet.fromApi(r)];
+      if (!ref.mounted) return;
+      final serverIds = {for (final s in server) s.id};
+      final localOnly = _setsLoaded ? const <PracticeSet>[] : [for (final s in state.sets) if (!serverIds.contains(s.id)) s];
+      final sets = [...server, ...localOnly]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      await _store.clearCollection('practice_sets');
+      await _sets.upsertAll(sets);
+      _applyingServer = true;
+      state = PracticeState(bookmarks: state.bookmarks, attempts: state.attempts, sets: sets);
+      _applyingServer = false;
+      _setsLoaded = true;
+      if (localOnly.isNotEmpty) {
+        sync.schedule(_setRecords);
+        await sync.flush();
+      }
+    } catch (_) {
+      // Offline: keep the local sets.
+    }
+  }
+
+  /// API mode: the server's attempt history replaces the local one.
+  Future<void> replaceAttempts(List<QuestionAttempt> attempts) async {
+    await syncBookmarks();
+    await syncSets();
+    await _store.clearCollection('question_attempts');
+    await _attempts.upsertAll(attempts);
+    state = PracticeState(bookmarks: state.bookmarks, attempts: [...attempts]..sort((a, b) => b.at.compareTo(a.at)), sets: state.sets);
   }
 
   Future<PracticeSet> createSet(String name, {List<String> questionIds = const []}) async {

@@ -1,4 +1,5 @@
 import '../../core/l10n/tr.dart';
+import '../../core/config/env.dart';
 
 abstract final class PracticeStrings {
   static const practice = Tr('অনুশীলন ও পরীক্ষা', 'Practice & exams');
@@ -22,5 +23,5 @@ abstract final class PracticeStrings {
   static const institutionArchive = Tr('স্কুল-কলেজের প্রশ্ন', 'School & college papers');
   static const institutionArchiveHint = Tr('টেস্ট, প্রি-টেস্ট ও বার্ষিক পরীক্ষা', 'Test, pre-test and annual exams');
   static const handwriting = Tr('হাতের লেখা মূল্যায়ন', 'Handwriting evaluator');
-  static const handwritingHint = Tr('খাতার ছবি দিয়ে আনুমানিক নম্বর (সিমুলেটেড)', 'Estimated marks from answer-sheet photos (simulated)');
+  static Tr get handwritingHint => Env.useMockApi ? const Tr('খাতার ছবি দিয়ে আনুমানিক নম্বর (সিমুলেটেড)', 'Estimated marks from answer-sheet photos (simulated)') : const Tr('খাতার ছবি থেকে AI নম্বর ও পরামর্শ', 'AI marks and feedback from answer-sheet photos');
 }

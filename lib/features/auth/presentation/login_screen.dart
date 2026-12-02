@@ -12,6 +12,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/validators.dart';
 import '../application/auth_controller.dart';
+import '../data/auth_repository.dart';
 
 /// Email/phone + password sign-in. Navigation after success is handled by the router.
 class LoginScreen extends ConsumerStatefulWidget {
@@ -42,6 +43,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       await ref
           .read(authControllerProvider.notifier)
           .login(identifier: _identifier.text, password: _password.text);
+    } on OtpRequiredException catch (e) {
+      // Two-step verification: the code was sent; finish on the OTP screen.
+      ref.read(pendingAuthProvider.notifier).set(PendingAuth(purpose: OtpPurpose.login, identifier: _identifier.text.trim(), challengeId: e.challengeId));
+      if (mounted) context.go(AppRoutes.verifyOtp);
     } on ApiException catch (error) {
       _showError(error.message);
     } catch (_) {

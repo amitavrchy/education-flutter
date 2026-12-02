@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -233,16 +234,26 @@ class _TutorChatScreenState extends ConsumerState<TutorChatScreen> {
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: Text(context.tr(S.cancel))),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(context.tr(S.copy))),
+            FilledButton.icon(onPressed: () => Navigator.pop(context, true), icon: const Icon(Icons.share_outlined), label: Text(context.tr(TutorStrings.shareAction))),
           ],
         ),
       ),
     );
-    if (ok != true) return;
+    if (ok != true || !mounted) return;
+    // Shared as plain text through the phone's share sheet (WhatsApp, Messenger, email…).
     final name = ref.read(studentProfileProvider).name;
-    final link = 'https://edumentor.example/share/${c.id.hashCode.toRadixString(36)}'
-        '?n=${includeName && name.isNotEmpty ? 1 : 0}&s=${includeSources ? 1 : 0}';
-    await Clipboard.setData(ClipboardData(text: link));
+    final me = includeName && name.isNotEmpty ? name : context.tr(TutorStrings.student);
+    final lines = <String>['📘 ${c.title}', ''];
+    for (final m in c.messages) {
+      if (m.text.trim().isEmpty) continue;
+      lines.add('${m.role == ChatRole.user ? me : context.tr(TutorStrings.tutorName)}: ${m.text.trim()}');
+      if (includeSources && m.sources.isNotEmpty) {
+        lines.add('   📖 ${m.sources.map((s) => '${context.tr(s.bookTitle)} p.${s.page}').toSet().join(', ')}');
+      }
+      lines.add('');
+    }
+    lines.add('— ShikkhaAI');
+    await SharePlus.instance.share(ShareParams(text: lines.join('\n'), subject: c.title));
     if (mounted) context.showSnack(TutorStrings.linkCopied);
   }
 }

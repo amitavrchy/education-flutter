@@ -47,6 +47,21 @@ flutter run --dart-define-from-file=config/dev.json
 `institution@…` and `admin@…` show the web-only screen.
 With `USE_MOCK_API=false`, login calls the backend, whose auth endpoints currently answer **501 (not implemented)**.
 
+## Release build
+
+`USE_MOCK_API` defaults to `true` (see `lib/core/config/env.dart`), so a release build must pass
+`--dart-define=USE_MOCK_API=false --dart-define=API_BASE_URL=<prod>`. The script does both:
+
+```bash
+API_BASE_URL=https://shikkha.example.com/api/v1 scripts/build-release.sh            # Play bundle (.aab)
+API_BASE_URL=https://shikkha.example.com/api/v1 scripts/build-release.sh apk        # split APKs
+API_BASE_URL=https://shikkha.example.com/api/v1 scripts/build-release.sh ios        # .ipa
+```
+
+Android signing: create an upload keystore and copy `android/key.properties.example` to
+`android/key.properties` (gitignored, like `*.jks`). Without it the release is signed with the
+debug key, which Play rejects.
+
 ## Structure
 
 ```

@@ -16,6 +16,7 @@ import '../../auth/application/auth_controller.dart';
 import '../application/avatar_controller.dart';
 import '../avatar_strings.dart';
 import '../data/book_catalog.dart';
+import '../data/remote_avatar.dart';
 import '../domain/avatar_models.dart';
 import 'teacher_avatar.dart';
 
@@ -339,7 +340,17 @@ class ParentAvatarActivityScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(avatarControllerProvider);
-    final usage = ref.read(avatarControllerProvider.notifier).usageFor(demoStudentId);
+    final local = ref.read(avatarControllerProvider.notifier).usageFor(demoStudentId);
+    // API mode: the linked children's counts from the server.
+    final rows = ref.watch(guardianAvatarUsageProvider).value;
+    final usage = rows == null
+        ? local
+        : AvatarUsage(
+            sessions: rows.fold(0, (n, r) => n + r.$2),
+            questions: rows.fold(0, (n, r) => n + r.$3),
+            minutes: rows.fold(0, (n, r) => n + r.$4),
+            byBook: rows,
+          );
     final text = Theme.of(context).textTheme;
     return AppPageScaffold(
       title: context.tr(AvatarStrings.parentTitle),

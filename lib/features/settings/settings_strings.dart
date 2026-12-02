@@ -1,4 +1,5 @@
 import '../../core/l10n/tr.dart';
+import '../../core/config/env.dart';
 
 abstract final class SettingsStrings {
   static const appearance = Tr('চেহারা', 'Appearance');
@@ -35,12 +36,12 @@ abstract final class SettingsStrings {
   static const simulateErrors = Tr('সার্ভার ত্রুটি সিমুলেট করুন', 'Simulate server errors');
   static const storage = Tr('স্টোরেজ', 'Storage');
   static const storageUsed = Tr('এই ডিভাইসে {n} KB ব্যবহৃত', '{n} KB used on this device');
-  static const resetDemo = Tr('ডেমো ডেটা রিসেট করুন', 'Reset demo data');
+  static Tr get resetDemo => Env.useMockApi ? const Tr('ডেমো ডেটা রিসেট করুন', 'Reset demo data') : const Tr('এই ডিভাইসের সংরক্ষিত তথ্য মুছুন', 'Clear this device\'s saved data');
   static const resetDemoMessage = Tr(
     'নোট, ফ্ল্যাশকার্ড, পরীক্ষার ফলাফল, কথোপকথন ও অগ্রগতি শুরুর নমুনা অবস্থায় ফিরে যাবে। প্রোফাইল ও সেটিংস থাকবে।',
     'Notes, flashcards, exam results, conversations and progress return to the starting sample. Profile and settings are kept.',
   );
-  static const resetDone = Tr('ডেমো ডেটা রিসেট হয়েছে', 'Demo data reset');
+  static Tr get resetDone => Env.useMockApi ? const Tr('ডেমো ডেটা রিসেট হয়েছে', 'Demo data reset') : const Tr('ডিভাইসের তথ্য মুছে আবার সিঙ্ক হয়েছে', 'Device data cleared and synced again');
   static const about = Tr('অ্যাপ সম্পর্কে', 'About');
   static const version = Tr('সংস্করণ', 'Version');
   static const demoMode = Tr('ডেমো মোড — সব ডেটা নমুনা', 'Demo mode — all data is sample data');
