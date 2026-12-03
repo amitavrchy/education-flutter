@@ -1,7 +1,7 @@
 name: shikkhaai_mobile
 description: ShikkhaAI mobile app for SSC/HSC students, teachers and parents in Bangladesh.
 publish_to: none
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   sdk: ^3.14.0

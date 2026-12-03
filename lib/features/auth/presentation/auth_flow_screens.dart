@@ -39,6 +39,8 @@ abstract final class AuthFlowStrings {
   static const back = Tr('আগের', 'Back');
   static const nameError = Tr('নাম লিখুন', 'Enter your name');
   static const idError = Tr('সঠিক মোবাইল (01XXXXXXXXX) বা ইমেইল দিন', 'Enter a valid mobile (01XXXXXXXXX) or email');
+  static const email = Tr('ইমেইল', 'Email');
+  static const emailError = Tr('সঠিক ইমেইল দিন — যাচাইয়ের কোড ইমেইলে যাবে', 'Enter a valid email — the code is sent by email');
   static const pwError = Tr('কমপক্ষে ৮ অক্ষর, অক্ষর ও সংখ্যা মিলিয়ে', 'At least 8 characters with letters and numbers');
   static const matchError = Tr('পাসওয়ার্ড মেলেনি', 'Passwords do not match');
   static const termsError = Tr('শর্তাবলিতে সম্মতি দিন', 'Please accept the terms');
@@ -106,6 +108,9 @@ final pendingAuthProvider = NotifierProvider<PendingAuthController, PendingAuth?
 final _phone = RegExp(r'^01[3-9]\d{8}$');
 final _email = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 bool validIdentifier(String v) => _phone.hasMatch(v.trim()) || _email.hasMatch(v.trim());
+
+/// The server signs up and sends codes by email only; the mock keeps phone sign-up.
+bool validSignupIdentifier(String v) => Env.useMockApi ? validIdentifier(v) : _email.hasMatch(v.trim());
 bool strongPassword(String v) => v.length >= 8 && RegExp('[A-Za-z]').hasMatch(v) && RegExp(r'\d').hasMatch(v);
 
 Widget _authShell(BuildContext context, {required String title, required List<Widget> children, bool back = true}) => Scaffold(
@@ -248,7 +253,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             children: [
               TextFormField(key: const Key('reg.name'), controller: _name, decoration: InputDecoration(labelText: context.tr(AuthFlowStrings.name)), validator: (v) => (v ?? '').trim().length < 2 ? context.tr(AuthFlowStrings.nameError) : null),
               const SizedBox(height: AppSpacing.sm),
-              TextFormField(key: const Key('reg.id'), controller: _id, keyboardType: TextInputType.emailAddress, decoration: InputDecoration(labelText: context.tr(AuthFlowStrings.identifier)), validator: (v) => validIdentifier(v ?? '') ? null : context.tr(AuthFlowStrings.idError)),
+              TextFormField(key: const Key('reg.id'), controller: _id, keyboardType: TextInputType.emailAddress, decoration: InputDecoration(labelText: context.tr(Env.useMockApi ? AuthFlowStrings.identifier : AuthFlowStrings.email)), validator: (v) => validSignupIdentifier(v ?? '') ? null : context.tr(Env.useMockApi ? AuthFlowStrings.idError : AuthFlowStrings.emailError)),
               const SizedBox(height: AppSpacing.sm),
               TextFormField(key: const Key('reg.pw'), controller: _pw, obscureText: true, decoration: InputDecoration(labelText: context.tr(AuthFlowStrings.password)), validator: (v) => strongPassword(v ?? '') ? null : context.tr(AuthFlowStrings.pwError)),
               const SizedBox(height: AppSpacing.sm),
